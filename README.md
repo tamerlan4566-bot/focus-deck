@@ -3,8 +3,9 @@
 **Рабочий стол внимания** — нативное десктоп-приложение и веб-версия с общей зашифрованной синхронизацией. Тёмная глубокая тема, изумрудный фокус и тёплый янтарный акцент; интерфейс полностью на русском языке.
 
 - Веб-версия: <https://tamerlan4566-bot.github.io/focus-deck/>
-- Десктоп: Electron 45 + React 19 + Vite 8 + TypeScript, установщик NSIS и portable-сборка
-- Общий код интерфейса для десктопа и веба (`src/`)
+- Десктоп (Windows x64): [установщик NSIS](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.0.0/FocusDeck-Setup-1.0.0.exe) · [portable](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.0.0/FocusDeck-Portable-1.0.0.exe) · [релиз v1.0.0](https://github.com/tamerlan4566-bot/focus-deck/releases/tag/v1.0.0)
+- Стек: Electron 45 + React 19 + Vite 8 + TypeScript; общий код интерфейса для десктопа и веба (`src/`)
+- Исходники: <https://github.com/tamerlan4566-bot/focus-deck>
 
 ## Что внутри
 
@@ -91,6 +92,8 @@ npm run deploy         # публикация на GitHub (main + gh-pages, GitH
 ## Деплой
 
 `scripts/deploy-github.mjs` читает токен GitHub из диспетчера учётных данных Windows (цель `git:https://github.com`) или из `GITHUB_TOKEN`, создаёт репозиторий при необходимости, публикует исходники в `main`, собранный `dist/` — в `gh-pages`, включает GitHub Pages и ждёт окончания сборки. Токен не печатается и не сохраняется в файлы.
+
+`npm run release` (`scripts/publish-release.mjs`) после `npm run dist` создаёт GitHub Release `v1.0.0` и прикладывает установщик и portable-сборку из `release/`.
 
 ## Следующие шаги
 
