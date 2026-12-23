@@ -186,9 +186,19 @@ async function main() {
   const pages = await api('GET', `/repos/${owner}/${REPO}/pages`, undefined, { allow404: true });
   if (!pages) {
     console.log('Enabling GitHub Pages (gh-pages branch)…');
-    await api('POST', `/repos/${owner}/${REPO}/pages`, { source: { branch: 'gh-pages', path: '/' } });
+    try {
+      await api('POST', `/repos/${owner}/${REPO}/pages`, { source: { branch: 'gh-pages', path: '/' } });
+    } catch (err) {
+      // Pages may be enabled automatically right after the first push; re-check the configured source.
+      const state = await api('GET', `/repos/${owner}/${REPO}/pages`, undefined, { allow404: true });
+      if (state?.source?.branch !== 'gh-pages') throw err;
+      console.log(`  Pages was already enabled (source: ${state.source.branch})`);
+    }
   } else if (pages.source?.branch !== 'gh-pages') {
+    console.log(`Switching GitHub Pages source from ${pages.source?.branch} to gh-pages…`);
     await api('PUT', `/repos/${owner}/${REPO}/pages`, { source: { branch: 'gh-pages', path: '/' } });
+  } else {
+    console.log('GitHub Pages already points to gh-pages');
   }
 
   await api('PATCH', `/repos/${owner}/${REPO}`, {
