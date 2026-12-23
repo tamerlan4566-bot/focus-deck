@@ -84,6 +84,8 @@ npm run deploy         # публикация на GitHub (main + gh-pages, GitH
 
 - `node scripts/qa-shot.mjs` — скриншоты всех страниц в десктопном и мобильном размерах (нужен запущенный preview и Chrome).
 - `node scripts/qa-sync.mjs` — E2E-сценарий двух устройств: создание ссылки, подключение по коду, конкурентные правки, офлайн-правка и переподключение, перезагрузка, удаление.
+- `node scripts/qa-electron.mjs` — запуск Electron-оболочки с изолированным профилем: мост `window.focusDeck`, SQLite, HLC-штампы, синхронизация.
+- `node scripts/qa-public.mjs` — проверка опубликованного сайта (service worker, офлайн-перезагрузка) и связка «десктоп ↔ публичный веб» по `#pair=КОД`.
 - `node scripts/make-icons.mjs` — иконки `public/icons/*`, `build-assets/icon.ico`.
 
 ## Деплой
