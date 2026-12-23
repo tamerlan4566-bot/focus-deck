@@ -1,0 +1,397 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BarChart3,
+  CheckCircle2,
+  Cloud,
+  CloudOff,
+  LayoutDashboard,
+  Link2,
+  Moon,
+  Radar,
+  RefreshCw,
+  Settings,
+  Sparkles,
+  Sun,
+  TriangleAlert,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { deckStore, useDeck } from './state/store';
+import { ROUTE_META, UiContext, type Route } from './state/ui';
+import { OverviewPage } from './pages/OverviewPage';
+import { LinksPage } from './pages/LinksPage';
+import { FindsPage } from './pages/FindsPage';
+import { RadarPage } from './pages/RadarPage';
+import { AnalyticsPage } from './pages/AnalyticsPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { SyncModal } from './components/SyncModal';
+import { LogoMark, cn } from './components/ui';
+import { formatClock } from './lib/time';
+
+const ROUTES: Route[] = ['overview', 'links', 'finds', 'radar', 'analytics', 'settings'];
+
+const NAV_ITEMS: Array<{ id: Route; label: string; icon: typeof LayoutDashboard; hint: string }> = [
+  { id: 'overview', label: 'Обзор', icon: LayoutDashboard, hint: 'Таймер и ритм дня' },
+  { id: 'links', label: 'Ссылки', icon: Link2, hint: 'Трекер прогресса' },
+  { id: 'finds', label: 'Находки', icon: Sparkles, hint: 'Архив и связи' },
+  { id: 'radar', label: 'Радар', icon: Radar, hint: 'Изменения страниц' },
+  { id: 'analytics', label: 'Аналитика', icon: BarChart3, hint: 'Внимание по темам' },
+  { id: 'settings', label: 'Настройки', icon: Settings, hint: 'Данные и синхронизация' },
+];
+
+function parseHash(): { route: Route; pair: string | null } {
+  const raw = window.location.hash.replace(/^#\/?/, '');
+  const [pathPart, queryPart] = raw.split('?');
+  const route = ROUTES.includes(pathPart as Route) ? (pathPart as Route) : 'overview';
+  let pair: string | null = null;
+  const search = new URLSearchParams(queryPart || '');
+  if (search.get('pair')) pair = search.get('pair');
+  return { route, pair };
+}
+
+function Splash() {
+  return (
+    <div className="splash">
+      <div className="splash-glow" aria-hidden="true" />
+      <LogoMark size={64} />
+      <h1>Focus Deck</h1>
+      <p>Собираем ваш рабочий стол внимания…</p>
+      <div className="splash-bar"><span /></div>
+    </div>
+  );
+}
+
+function FatalScreen({ message }: { message: string }) {
+  return (
+    <div className="splash splash-fatal">
+      <div className="splash-icon"><TriangleAlert size={28} /></div>
+      <h1>Не удалось запустить Focus Deck</h1>
+      <p>{message}</p>
+      <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
+        <RefreshCw size={16} /> Перезагрузить
+      </button>
+    </div>
+  );
+}
+
+function SyncPill({ onClick }: { onClick: () => void }) {
+  const snap = useDeck();
+  const { sync } = snap;
+  const label =
+    sync.status === 'synced'
+      ? 'Синхронизировано'
+      : sync.status === 'syncing'
+        ? 'Синхронизация…'
+        : sync.status === 'connecting'
+          ? 'Подключение…'
+          : sync.status === 'offline'
+            ? 'Офлайн'
+            : 'Ошибка синхронизации';
+  const Icon = sync.status === 'synced' ? Cloud : sync.status === 'offline' || sync.status === 'error' ? CloudOff : RefreshCw;
+  return (
+    <button type="button" className={cn('sync-pill', `sync-${sync.status}`)} onClick={onClick} title={sync.error || 'Открыть подключение устройств'}>
+      <Icon size={15} className={cn((sync.status === 'syncing' || sync.status === 'connecting') && 'spin')} />
+      <span className="sync-pill-label">{label}</span>
+      <span className="sync-pill-dot" />
+    </button>
+  );
+}
+
+function Topbar({ onOpenSync, onToggleSidebar }: { onOpenSync: () => void; onToggleSidebar?: () => void }) {
+  const snap = useDeck();
+  const quiet = snap.doc.settings.quiet;
+  const local = formatClock(snap.now);
+  const utc = formatClock(snap.now, 'UTC');
+  return (
+    <header className="topbar">
+      <div className="topbar-left">
+        {onToggleSidebar && (
+          <button type="button" className="icon-btn topbar-menu" onClick={onToggleSidebar} aria-label="Открыть меню">
+            <LayoutDashboard size={18} />
+          </button>
+        )}
+        <div className="topbar-date">
+          <span className="topbar-weekday">{new Intl.DateTimeFormat('ru-RU', { weekday: 'short' }).format(new Date(snap.now))}</span>
+          <span className="topbar-day">{new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(new Date(snap.now))}</span>
+        </div>
+      </div>
+      <div className="topbar-clock" aria-label={`${local} местное время, ${utc} UTC`}>
+        <span className="topbar-local">
+          {local.slice(0, 5)}
+          <small>{local.slice(5)}</small>
+        </span>
+        <span className="topbar-utc">
+          <span className="utc-dot" /> UTC {utc}
+        </span>
+      </div>
+      <div className="topbar-right">
+        <SyncPill onClick={onOpenSync} />
+        <button
+          type="button"
+          className={cn('quiet-toggle', quiet && 'is-on')}
+          onClick={() => deckStore.toggleQuiet()}
+          aria-pressed={quiet}
+          title={quiet ? 'Выключить тихий режим' : 'Включить тихий режим: без звука, уведомлений и счётчиков'}
+        >
+          {quiet ? <Moon size={15} /> : <Sun size={15} />}
+          <span>{quiet ? 'Тихий режим' : 'Тихий режим'}</span>
+          <span className="quiet-state">{quiet ? 'вкл' : 'выкл'}</span>
+        </button>
+      </div>
+    </header>
+  );
+}
+
+function Sidebar({
+  route,
+  onNavigate,
+  onOpenSync,
+  onClose,
+}: {
+  route: Route;
+  onNavigate: (route: Route) => void;
+  onOpenSync: () => void;
+  onClose?: () => void;
+}) {
+  const snap = useDeck();
+  const { sync, doc } = snap;
+  const quiet = doc.settings.quiet;
+  const statusTone = sync.status === 'synced' ? 'ok' : sync.status === 'offline' || sync.status === 'error' ? 'warn' : 'wait';
+  const statusText =
+    sync.status === 'synced'
+      ? 'Синхронизировано'
+      : sync.status === 'syncing'
+        ? 'Обмен изменениями…'
+        : sync.status === 'connecting'
+          ? 'Подключение…'
+          : sync.status === 'offline'
+            ? 'Офлайн-режим'
+            : 'Ошибка синхронизации';
+  const counts: Partial<Record<Route, number>> = {
+    links: Object.values(doc.links).filter((l) => !l._x).length,
+    finds: Object.values(doc.finds).filter((f) => !f._x).length,
+  };
+
+  return (
+    <aside className="sidebar">
+      <div className="brand">
+        <LogoMark size={42} />
+        <div className="brand-text">
+          <span className="brand-name">Focus Deck</span>
+          <span className="brand-sub">стол внимания</span>
+        </div>
+        {onClose && (
+          <button type="button" className="icon-btn sidebar-close" onClick={onClose} aria-label="Закрыть меню">
+            <X size={18} />
+          </button>
+        )}
+      </div>
+
+      <div className="sidebar-section-label">Пространство</div>
+      <nav className="nav" aria-label="Основная навигация">
+        {NAV_ITEMS.map(({ id, label, icon: Icon, hint }) => (
+          <button
+            key={id}
+            type="button"
+            className={cn('nav-item', route === id && 'is-active')}
+            onClick={() => onNavigate(id)}
+            aria-current={route === id ? 'page' : undefined}
+            title={hint}
+          >
+            <Icon size={18} />
+            <span className="nav-label">{label}</span>
+            {counts[id] !== undefined && <span className="nav-count">{counts[id]}</span>}
+            {route === id && <span className="nav-indicator" />}
+          </button>
+        ))}
+      </nav>
+
+      <div className="sidebar-spacer" />
+
+      <div className={cn('sidebar-sync', `tone-${statusTone}`)}>
+        <div className="sidebar-sync-head">
+          <span className="sync-dot" />
+          <strong>{statusText}</strong>
+        </div>
+        <p className="sidebar-sync-code" title={snap.workspaceCode}>{snap.workspaceCode}</p>
+        <p className="sidebar-sync-text">
+          {quiet
+            ? 'Тихий режим: звук и числа приглушены.'
+            : sync.lastSyncAt
+              ? `Последний обмен ${formatClock(sync.lastSyncAt).slice(0, 5)} · ${snap.appInfo.platform === 'desktop' ? 'SQLite' : snap.appInfo.storageKind}`
+              : 'Локальные данные уже сохранены на устройстве.'}
+        </p>
+        <button type="button" className="btn btn-ghost btn-sm sidebar-sync-btn" onClick={onOpenSync}>
+          {sync.status === 'offline' || sync.status === 'error' ? <WifiOff size={14} /> : <RefreshCw size={14} />}
+          Подключить устройство
+        </button>
+      </div>
+
+      <div className="sidebar-foot">
+        <span>Focus Deck · v{snap.appInfo.version}</span>
+        <span>{snap.appInfo.platform === 'desktop' ? 'desktop' : 'web'}</span>
+      </div>
+    </aside>
+  );
+}
+
+function MobileNav({ route, onNavigate }: { route: Route; onNavigate: (route: Route) => void }) {
+  const items = NAV_ITEMS.filter((i) => i.id !== 'settings');
+  return (
+    <nav className="mobile-nav" aria-label="Мобильная навигация">
+      {items.map(({ id, label, icon: Icon }) => (
+        <button
+          key={id}
+          type="button"
+          className={cn('mobile-nav-item', route === id && 'is-active')}
+          onClick={() => onNavigate(id)}
+          aria-current={route === id ? 'page' : undefined}
+        >
+          <Icon size={19} />
+          <span>{label}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+function Toasts() {
+  const snap = useDeck();
+  return (
+    <div className="toasts" role="status" aria-live="polite">
+      {snap.toasts.map((t) => (
+        <div key={t.id} className={cn('toast', `toast-${t.tone}`)}>
+          {t.tone === 'success' ? <CheckCircle2 size={16} /> : t.tone === 'warn' ? <TriangleAlert size={16} /> : <Sparkles size={16} />}
+          <span>{t.message}</span>
+          <button type="button" className="toast-close" onClick={() => deckStore.dismissToast(t.id)} aria-label="Закрыть уведомление">
+            <X size={14} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PairBanner() {
+  const snap = useDeck();
+  if (!snap.pairSuggestion) return null;
+  const code = snap.pairSuggestion;
+  return (
+    <div className="pair-banner">
+      <div className="pair-banner-text">
+        <Sparkles size={16} />
+        <span>
+          По ссылке передано пространство <code>{code}</code>. Подключиться к нему на этом устройстве?
+        </span>
+      </div>
+      <div className="pair-banner-actions">
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={() => {
+            deckStore.dismissPairSuggestion();
+            void deckStore.joinWorkspace(code);
+          }}
+        >
+          Подключиться
+        </button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => deckStore.dismissPairSuggestion()}>
+          Оставить текущее
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const snap = useDeck();
+  const [route, setRoute] = useState<Route>(() => parseHash().route);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const mainRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    void deckStore.init();
+    const onHash = () => {
+      setRoute(parseHash().route);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const navigate = useCallback((next: Route) => {
+    setRoute(next);
+    setDrawerOpen(false);
+    try {
+      const hash = next === 'overview' ? '' : `#/${next}`;
+      if (window.location.hash !== hash) {
+        window.history.pushState(null, '', `${window.location.pathname}${window.location.search}${hash}`);
+      }
+    } catch {
+      // ignore
+    }
+    mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const openSync = useCallback(() => setSyncOpen(true), []);
+
+  const ctx = useMemo(
+    () => ({ openSync, navigate, route }),
+    [openSync, navigate, route],
+  );
+
+  if (snap.fatalError) return <FatalScreen message={snap.fatalError} />;
+  if (!snap.ready) return <Splash />;
+
+  const meta = ROUTE_META[route];
+  const quiet = snap.doc.settings.quiet;
+
+  return (
+    <UiContext.Provider value={ctx}>
+      <div className={cn('app', `platform-${snap.appInfo.platform}`, quiet && 'is-quiet', `route-${route}`)}>
+        <div className="app-bg" aria-hidden="true">
+          <span className="bg-orb bg-orb-emerald" />
+          <span className="bg-orb bg-orb-amber" />
+          <span className="bg-grid" />
+        </div>
+
+        <div className="app-sidebar-desktop">
+          <Sidebar route={route} onNavigate={navigate} onOpenSync={openSync} />
+        </div>
+
+        {drawerOpen && (
+          <div className="drawer-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setDrawerOpen(false); }}>
+            <div className="drawer-panel">
+              <Sidebar route={route} onNavigate={navigate} onOpenSync={() => { setDrawerOpen(false); openSync(); }} onClose={() => setDrawerOpen(false)} />
+            </div>
+          </div>
+        )}
+
+        <div className="app-main">
+          <Topbar onOpenSync={openSync} onToggleSidebar={() => setDrawerOpen(true)} />
+          <PairBanner />
+          <main className="app-content" ref={mainRef}>
+            <div className="page-heading">
+              <div className="eyebrow">{meta.eyebrow}</div>
+              <div className="page-heading-row">
+                <h1>{meta.title}</h1>
+                <p>{meta.subtitle}</p>
+              </div>
+            </div>
+            {route === 'overview' && <OverviewPage />}
+            {route === 'links' && <LinksPage />}
+            {route === 'finds' && <FindsPage />}
+            {route === 'radar' && <RadarPage />}
+            {route === 'analytics' && <AnalyticsPage />}
+            {route === 'settings' && <SettingsPage />}
+          </main>
+        </div>
+
+        <MobileNav route={route} onNavigate={navigate} />
+        <SyncModal open={syncOpen} onClose={() => setSyncOpen(false)} onOpenSettings={() => navigate('settings')} />
+        <Toasts />
+      </div>
+    </UiContext.Provider>
+  );
+}

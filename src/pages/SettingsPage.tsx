@@ -1,0 +1,290 @@
+import { useRef, useState } from 'react';
+import {
+  ArrowUpRight,
+  Database,
+  Download,
+  FileJson,
+  HardDrive,
+  KeyRound,
+  RefreshCw,
+  ShieldCheck,
+  Smartphone,
+  Upload,
+  Wifi,
+} from 'lucide-react';
+import { deckStore, useDeck } from '../state/store';
+import { copyText, useUi } from '../state/ui';
+import { isAlive } from '../types';
+import { openWebWithCode } from '../lib/storage';
+import { timeAgo } from '../lib/time';
+import { ConfirmDialog, Switch, cn } from '../components/ui';
+
+const FOCUS_OPTIONS = [15, 20, 25, 30, 45, 50, 60, 90];
+const BREAK_OPTIONS = [3, 5, 10, 15, 20];
+const LONG_OPTIONS = [10, 15, 20, 25, 30, 45];
+const CYCLE_OPTIONS = [2, 3, 4, 5, 6, 8];
+const GOAL_OPTIONS = [2, 3, 4, 5, 6, 8, 10, 12, 16];
+
+export function SettingsPage() {
+  const snap = useDeck();
+  const ui = useUi();
+  const settings = snap.doc.settings;
+  const info = snap.appInfo;
+  const sync = snap.sync;
+  const code = snap.workspaceCode;
+  const pairLink = `${info.webUrl}#pair=${encodeURIComponent(code)}`;
+  const isDesktop = info.platform === 'desktop';
+  const [confirmNew, setConfirmNew] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const linksCount = Object.values(snap.doc.links).filter(isAlive).length;
+  const findsCount = Object.values(snap.doc.finds).filter(isAlive).length;
+  const sessionsCount = Object.values(snap.doc.sessions).filter(isAlive).length;
+
+  const statusLabel =
+    sync.status === 'synced'
+      ? 'Синхронизировано'
+      : sync.status === 'syncing'
+        ? 'Синхронизация…'
+        : sync.status === 'connecting'
+          ? 'Подключение…'
+          : sync.status === 'offline'
+            ? 'Офлайн · изменения ждут'
+            : 'Ошибка синхронизации';
+
+  const copyPair = async () => {
+    const ok = await copyText(pairLink);
+    deckStore.toast(ok ? 'Ссылка с доступом скопирована' : 'Не удалось скопировать ссылку', ok ? 'success' : 'warn');
+  };
+
+  const openWeb = async () => {
+    if (isDesktop) await openWebWithCode(pairLink);
+    else await copyPair();
+  };
+
+  const onImportFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      deckStore.importBackup(text);
+    } catch {
+      deckStore.toast('Не удалось прочитать файл', 'warn');
+    }
+    if (fileRef.current) fileRef.current.value = '';
+  };
+
+  return (
+    <div className="page settings-page">
+      <div className="settings-grid">
+        <section className="card settings-card settings-sync-card">
+          <div className="card-head">
+            <div>
+              <div className="eyebrow"><KeyRound size={13} /> Пространство</div>
+              <h2 className="card-title">Синхронизация устройств</h2>
+            </div>
+            <span className={cn('sync-badge', `sync-${sync.status}`)}>
+              <span className="status-dot" /> {statusLabel}
+            </span>
+          </div>
+
+          <p className="settings-lead">
+            Один код — одно пространство. Десктоп, веб-версия и телефон объединяют ссылки, находки, план, сессии и настройки.
+            Код является ключом шифрования, поэтому передавайте его только своим устройствам.
+          </p>
+
+          <div className="code-panel">
+            <div>
+              <span className="eyebrow">Код пространства</span>
+              <code className="code-value">{code}</code>
+            </div>
+            <div className="code-actions">
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void copyText(code).then((ok) => deckStore.toast(ok ? 'Код скопирован' : 'Не удалось скопировать', ok ? 'success' : 'warn'))}>
+                Копировать код
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={ui.openSync}>
+                <Smartphone size={15} /> Подключить устройство
+              </button>
+            </div>
+          </div>
+
+          <div className="sync-facts">
+            <div><span>Relay</span><strong>MQTT · HiveMQ (WSS)</strong></div>
+            <div><span>Последняя синхронизация</span><strong>{sync.lastSyncAt ? timeAgo(sync.lastSyncAt, snap.now) : 'ещё не было'}</strong></div>
+            <div><span>Устройство</span><strong>{snap.deviceId}</strong></div>
+            <div><span>Шифрование</span><strong>AES-256-GCM · E2E</strong></div>
+          </div>
+
+          <div className="settings-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => void deckStore.syncNow()}>
+              <RefreshCw size={15} className={cn((sync.status === 'syncing' || sync.status === 'connecting') && 'spin')} /> Синхронизировать сейчас
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => void openWeb()}>
+              <ArrowUpRight size={15} /> {isDesktop ? 'Открыть веб-версию с доступом' : 'Скопировать ссылку-приглашение'}
+            </button>
+            <button type="button" className="btn btn-ghost btn-danger-ghost" onClick={() => setConfirmNew(true)}>
+              Новое пространство
+            </button>
+          </div>
+        </section>
+
+        <section className="card settings-card settings-backup-card">
+          <div className="card-head">
+            <div>
+              <div className="eyebrow"><FileJson size={13} /> Данные</div>
+              <h2 className="card-title">Импорт и экспорт</h2>
+            </div>
+            <span className="card-note">JSON · CSV</span>
+          </div>
+          <p className="settings-lead">
+            Резервная копия содержит все ссылки, находки, план, сессии, наблюдения и настройки вместе с кодом пространства.
+            Импорт безопасно объединяет данные с текущими: совпадающие записи разрешаются по времени изменения, ничего не затирается слепо.
+          </p>
+          <div className="backup-stats">
+            <span><strong>{linksCount}</strong> ссылок</span>
+            <span><strong>{findsCount}</strong> находок</span>
+            <span><strong>{sessionsCount}</strong> сессий</span>
+            <span><strong>{Object.values(snap.doc.watches).filter(isAlive).length}</strong> наблюдений</span>
+          </div>
+          <div className="settings-actions">
+            <button type="button" className="btn btn-primary" onClick={() => void deckStore.exportBackup()}>
+              <Download size={15} /> Экспорт JSON
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => fileRef.current?.click()}>
+              <Upload size={15} /> Импорт JSON
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => void deckStore.exportCsv()}>
+              <Download size={15} /> Ссылки в CSV
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json,.json"
+              className="visually-hidden-input"
+              onChange={(e) => void onImportFile(e.target.files?.[0])}
+            />
+          </div>
+        </section>
+
+        <section className="card settings-card settings-rhythm-card">
+          <div className="card-head">
+            <div>
+              <div className="eyebrow"><RefreshCw size={13} /> Ритм</div>
+              <h2 className="card-title">Таймер, цели и автозапуск</h2>
+            </div>
+            <span className="card-note">синхронизируется</span>
+          </div>
+
+          <div className="form-grid rhythm-grid">
+            <label className="field">
+              <span className="field-label">Длительность фокуса</span>
+              <select value={settings.focusMin} onChange={(e) => deckStore.updateSettings({ focusMin: Number(e.target.value) })}>
+                {Array.from(new Set([...FOCUS_OPTIONS, settings.focusMin])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} мин</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">Короткий перерыв</span>
+              <select value={settings.breakMin} onChange={(e) => deckStore.updateSettings({ breakMin: Number(e.target.value) })}>
+                {Array.from(new Set([...BREAK_OPTIONS, settings.breakMin])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} мин</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">Длинный отдых</span>
+              <select value={settings.longBreakMin} onChange={(e) => deckStore.updateSettings({ longBreakMin: Number(e.target.value) })}>
+                {Array.from(new Set([...LONG_OPTIONS, settings.longBreakMin])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} мин</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">Сессий до длинного отдыха</span>
+              <select value={settings.sessionsBeforeLongBreak} onChange={(e) => deckStore.updateSettings({ sessionsBeforeLongBreak: Number(e.target.value) })}>
+                {Array.from(new Set([...CYCLE_OPTIONS, settings.sessionsBeforeLongBreak])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} сессии</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">Цель сессий в день</span>
+              <select value={settings.dailyGoal} onChange={(e) => deckStore.updateSettings({ dailyGoal: Number(e.target.value) })}>
+                {Array.from(new Set([...GOAL_OPTIONS, settings.dailyGoal])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} сессий</option>)}
+              </select>
+            </label>
+            <div className="field rhythm-toggles">
+              <span className="field-label">Автозапуск</span>
+              <label className="inline-switch">
+                <Switch checked={settings.autoStartBreaks} onChange={(next) => deckStore.updateSettings({ autoStartBreaks: next })} label="Автоматически начинать перерыв" />
+                <span>Перерыв сразу после фокуса</span>
+              </label>
+              <label className="inline-switch">
+                <Switch checked={settings.autoStartFocus} onChange={(next) => deckStore.updateSettings({ autoStartFocus: next })} label="Автоматически начинать фокус" />
+                <span>Фокус сразу после перерыва</span>
+              </label>
+            </div>
+          </div>
+          <p className="settings-note">Изменения длительности применяются к следующему запуску таймера. Текущая идущая сессия не сбрасывается.</p>
+        </section>
+
+        <section className="card settings-card settings-storage-card">
+          <div className="card-head">
+            <div>
+              <div className="eyebrow"><HardDrive size={13} /> Устройство</div>
+              <h2 className="card-title">Локальное хранилище</h2>
+            </div>
+            <span className="card-note">{isDesktop ? 'нативное приложение' : 'браузер'}</span>
+          </div>
+          <div className="storage-list">
+            <div><span>Хранилище</span><strong><Database size={13} /> {info.storageKind}</strong></div>
+            {info.dbPath && <div className="storage-path"><span>Файл базы</span><code>{info.dbPath}</code></div>}
+            <div><span>Платформа</span><strong>{isDesktop ? `Desktop · ${info.os}` : `Web · ${info.os}`}</strong></div>
+            <div><span>Версия</span><strong>Focus Deck {info.version}</strong></div>
+            <div><span>ID устройства</span><strong>{snap.deviceId}</strong></div>
+            <div><span>Последнее сохранение</span><strong>автоматически, при каждом изменении</strong></div>
+          </div>
+          <p className="settings-note">
+            {isDesktop
+              ? 'Приложение работает автономно: все данные лежат в SQLite на этом компьютере и доступны без интернета. Приложение открывается в собственном окне и не требует браузера.'
+              : 'Веб-версия сохраняет данные в IndexedDB этого браузера и работает офлайн после первого открытия. Установите её как PWA, чтобы запускать с рабочего стола.'}
+          </p>
+        </section>
+
+        <section className="card settings-card settings-about-card">
+          <div className="card-head">
+            <div>
+              <div className="eyebrow"><ShieldCheck size={13} /> Архитектура</div>
+              <h2 className="card-title">Как разрешаются конфликты</h2>
+            </div>
+          </div>
+          <ul className="about-list">
+            <li>
+              <span className="about-num">01</span>
+              <div><strong>Local-first</strong><p>Любое действие сначала сохраняется в локальную базу. Интернет нужен только для обмена с другими устройствами.</p></div>
+            </li>
+            <li>
+              <span className="about-num">02</span>
+              <div><strong>Поля важнее файлов</strong><p>Каждое поле записи помечается гибридными логическими часами (HLC). При одновременных правках разных полей сохраняются обе, одного поля — побеждает более поздняя по HLC, при равенстве — устройство с большим ID.</p></div>
+            </li>
+            <li>
+              <span className="about-num">03</span>
+              <div><strong>Удаления и офлайн</strong><p>Удаление — тумбстоун, который побеждает конкурентные правки и путешествует вместе с данными. Пока устройство офлайн, изменения копятся локально и уходят при следующем подключении.</p></div>
+            </li>
+            <li>
+              <span className="about-num">04</span>
+              <div><strong>Слепой relay</strong><p>Брокер MQTT хранит один сжатый зашифрованный снимок пространства (AES-256-GCM) и не видит его содержимое. Ключ выводится из кода пространства и никуда не отправляется.</p></div>
+            </li>
+          </ul>
+          <div className="about-foot"><Wifi size={14} /> Транспорт: {sync.broker}</div>
+        </section>
+      </div>
+
+      <ConfirmDialog
+        open={confirmNew}
+        title="Создать новое пространство?"
+        message={
+          <>
+            Приложение сгенерирует новый код и стартовый набор данных. Текущее пространство останется в облаке под старым кодом —
+            сохраните его код, если хотите вернуться. Это устройство переключится на новое пространство.
+          </>
+        }
+        confirmLabel="Создать новое"
+        onClose={() => setConfirmNew(false)}
+        onConfirm={() => void deckStore.createNewWorkspace()}
+      />
+    </div>
+  );
+}

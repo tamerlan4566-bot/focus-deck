@@ -1,0 +1,10 @@
+﻿import { chromium } from 'playwright-core';
+const b = await chromium.launch({ executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', headless: true });
+const c = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'ru-RU', deviceScaleFactor: 2 });
+const p = await c.newPage();
+await p.goto('http://127.0.0.1:4180/', { waitUntil: 'domcontentloaded' });
+await p.waitForSelector('.overview-grid');
+await p.evaluate(() => { location.hash = '#/finds'; });
+await p.waitForTimeout(900);
+await p.screenshot({ path: 'screenshots/mobile-finds-viewport.png' });
+await b.close();
