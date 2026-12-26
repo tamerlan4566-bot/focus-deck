@@ -1,5 +1,5 @@
 /* Focus Deck service worker: app-shell offline cache (web version). */
-const VERSION = 'focus-deck-v1.1.0';
+const VERSION = 'focus-deck-v1.2.0';
 const CORE = ['./', './index.html', './manifest.webmanifest', './favicon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
