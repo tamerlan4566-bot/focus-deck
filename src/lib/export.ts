@@ -2,6 +2,7 @@ import type { LinkItem, WorkspaceDoc } from '../types';
 import { isAlive } from '../types';
 import { isWorkspaceDoc } from './crypto';
 import { LINK_STATUS_META } from './meta';
+import { upgradeDoc } from './seed';
 
 export interface BackupFile {
   app: 'focus-deck';
@@ -62,7 +63,7 @@ export function parseBackup(text: string): ParsedImport {
   fillSettingsDefaults(rawDoc);
   if (!isWorkspaceDoc(rawDoc)) throw new Error('Это не резервная копия Focus Deck');
   return {
-    doc: rawDoc,
+    doc: upgradeDoc(rawDoc),
     workspaceCode: typeof obj.workspaceCode === 'string' ? obj.workspaceCode : null,
   };
 }

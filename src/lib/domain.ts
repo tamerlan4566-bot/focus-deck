@@ -8,6 +8,21 @@ export function normalizeUrl(raw: string): string {
   return value;
 }
 
+/**
+ * Normalizes addresses for connected apps: unlike links, local tools like
+ * `127.0.0.1:8080` or `localhost:3000` should default to http://, not https://.
+ */
+export function normalizeAppUrl(raw: string): string {
+  const value = raw.trim();
+  if (!value) return '';
+  if (/^https?:\/\//i.test(value)) return value;
+  const local = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?(\/.*)?$/i.test(value)
+    || /^(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?(\/.*)?$/.test(value);
+  if (local) return `http://${value}`;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(value)) return `https://${value}`;
+  return value;
+}
+
 export function isValidHttpUrl(raw: string): boolean {
   try {
     const url = new URL(normalizeUrl(raw));

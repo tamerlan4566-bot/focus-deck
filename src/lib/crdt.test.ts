@@ -241,6 +241,58 @@ describe('mergeDocs', () => {
     expect((merged.settings as unknown as Record<string, unknown>).sound).toBe('rain');
   });
 
+  it('merges connected apps per field and tolerates legacy docs without apps', () => {
+    const a = createBlankDoc();
+    const b = createBlankDoc();
+    // Legacy 1.0.x document: no `apps` key at all.
+    delete (b as unknown as Record<string, unknown>).apps;
+    a.apps.one = {
+      id: 'one',
+      name: 'AI Tracker',
+      url: 'http://127.0.0.1:8080/',
+      createdAt: 1,
+      updatedAt: 2,
+      _m: { name: stampAt(10, 0, 'a'), url: stampAt(10, 0, 'a'), updatedAt: stampAt(10, 0, 'a') },
+    };
+    const ab = mergeDocs(a, b).doc;
+    expect(ab.apps.one.name).toBe('AI Tracker');
+
+    // Concurrent edits to different fields (name on A, url on B) both survive.
+    const a2 = structuredClone(ab);
+    const b2 = structuredClone(ab);
+    a2.apps.one.name = 'AI Tracker Pro';
+    a2.apps.one._m.name = stampAt(20, 0, 'a');
+    b2.apps.one.url = 'http://127.0.0.1:9090/';
+    b2.apps.one._m.url = stampAt(21, 0, 'b');
+    const merged = mergeDocs(a2, b2).doc;
+    expect(merged.apps.one.name).toBe('AI Tracker Pro');
+    expect(merged.apps.one.url).toBe('http://127.0.0.1:9090/');
+    // Commutative.
+    expect(mergeDocs(b2, a2).doc).toEqual(merged);
+  });
+
+  it('removing a connected app wins over concurrent edits', () => {
+    const base = createBlankDoc();
+    base.apps.two = {
+      id: 'two',
+      name: 'Notes',
+      url: 'https://notes.example.com',
+      createdAt: 1,
+      updatedAt: 1,
+      _m: { name: stampAt(10, 0, 'seed'), url: stampAt(10, 0, 'seed') },
+    };
+    const edited = structuredClone(base);
+    edited.apps.two.url = 'https://notes.example.com/v2';
+    edited.apps.two._m.url = stampAt(15, 0, 'a');
+    const removed = structuredClone(base);
+    removed.apps.two._x = stampAt(30, 0, 'b');
+    const merged = mergeDocs(edited, removed).doc;
+    expect(merged.apps.two._x).toBe(stampAt(30, 0, 'b'));
+    // Remove-wins tombstones carry no payload, regardless of merge order.
+    expect(merged.apps.two.url).toBeUndefined();
+    expect(mergeDocs(removed, edited).doc.apps.two).toEqual(merged.apps.two);
+  });
+
   it('three-way concurrent edits converge (associative)', () => {
     const base = createBlankDoc();
     const mk = (device: string, ms: number, title: string) => {

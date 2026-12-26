@@ -7,10 +7,6 @@
   .ov-clock, .ov-sound { grid-column: span 6; }
   .ov-plan, .ov-stats { grid-column: span 6; }
   .ov-external { grid-column: span 12; }
-  .ov-external .external-card { flex-direction: row; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .ov-external .external-card .card-head { margin-bottom: 0; flex: 0 0 auto; }
-  .ov-external .external-app { margin-top: 0; width: auto; min-width: 230px; flex: 1; max-width: 360px; }
-  .ov-external .external-hint { margin-top: 0; flex: 1 1 100%; }
   .ov-recent-links, .ov-recent-finds { grid-column: span 12; }
   .radar-grid { grid-template-columns: minmax(0, 1fr) 310px; }
 }
@@ -186,8 +182,18 @@
   .recent-link { flex-wrap: wrap; row-gap: 6px; }
   .recent-link-progress { width: 100%; padding-left: 37px; }
   .recent-link .status-chip { margin-left: auto; }
-  .ov-external .external-card { flex-direction: column; align-items: stretch; }
-  .ov-external .external-app { max-width: none; width: 100%; }
+  .external-card { padding: 16px; }
+  .external-form { grid-template-columns: minmax(0, 1fr); }
+  .external-actions .external-open-btn { flex: 1 1 100%; }
+  .external-tab-action { flex: 1; }
+  .external-hint { margin-left: 0; flex: 1 1 100%; justify-content: flex-end; }
+  .app-chip-text strong { max-width: 150px; }
+  .embedded-toolbar { flex-wrap: wrap; row-gap: 8px; }
+  .embedded-info { flex: 1 1 140px; }
+  .embedded-actions { margin-left: auto; }
+  .embedded-tab-btn span { display: none; }
+  .embedded-body { height: clamp(320px, 56vh, 480px); }
+  .embedded-window.is-fullscreen { inset: 6px; }
 
   .toolbar-card { padding: 12px; }
   .toolbar-actions { width: 100%; }

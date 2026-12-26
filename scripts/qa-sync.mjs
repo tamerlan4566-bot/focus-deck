@@ -81,7 +81,7 @@ log('B: has a different code before pairing', codeB !== code);
 
 await B.page.click('.app-sidebar-desktop .sidebar-sync-btn');
 await B.page.waitForSelector('.sync-modal');
-await B.page.fill('.mono-input', code);
+await B.page.fill('.sync-join .mono-input', code);
 await B.page.click('.sync-join .btn-amber');
 await B.page.waitForSelector('.sync-modal', { state: 'detached', timeout: 8000 });
 const syncedB1 = await waitSynced(B.page, 'B after join', 45000);

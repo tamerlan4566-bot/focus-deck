@@ -1,4 +1,6 @@
-import type { AppInfo, RuntimeState, StoredWorkspace } from '../types';
+import type { AppInfo, DesktopCommand, RuntimeState, StoredWorkspace, TrayState } from '../types';
+
+export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.1.0';
 
 export interface RadarFetchResult {
   ok: boolean;
@@ -19,6 +21,10 @@ export interface DesktopBridge {
   radarFetch(url: string): Promise<RadarFetchResult>;
   saveTextFile(defaultName: string, content: string): Promise<{ saved: boolean; path?: string }>;
   setWorkspaceCode(code: string): Promise<void>;
+  /** Desktop-only: tray menu / global hotkey commands coming from the main process. */
+  onCommand(handler: (command: DesktopCommand) => void): () => void;
+  /** Desktop-only: mirrors the local timer into the tray tooltip and menu. */
+  updateTray(state: TrayState): Promise<void>;
 }
 
 declare global {
@@ -123,7 +129,7 @@ export async function getAppInfo(): Promise<AppInfo> {
   return {
     platform: 'web',
     os: typeof navigator !== 'undefined' ? navigator.platform : 'web',
-    version: '1.0.0',
+    version: APP_VERSION,
     storageKind: kind === 'idb' ? 'IndexedDB' : 'localStorage',
     webUrl: currentWebUrl(),
   };

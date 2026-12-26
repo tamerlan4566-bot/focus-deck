@@ -9,6 +9,7 @@ import {
   Moon,
   Radar,
   RefreshCw,
+  Search,
   Settings,
   Sparkles,
   Sun,
@@ -25,6 +26,7 @@ import { RadarPage } from './pages/RadarPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SyncModal } from './components/SyncModal';
+import { CommandPalette } from './components/CommandPalette';
 import { LogoMark, cn } from './components/ui';
 import { formatClock } from './lib/time';
 
@@ -97,7 +99,15 @@ function SyncPill({ onClick }: { onClick: () => void }) {
   );
 }
 
-function Topbar({ onOpenSync, onToggleSidebar }: { onOpenSync: () => void; onToggleSidebar?: () => void }) {
+function Topbar({
+  onOpenSync,
+  onOpenPalette,
+  onToggleSidebar,
+}: {
+  onOpenSync: () => void;
+  onOpenPalette: () => void;
+  onToggleSidebar?: () => void;
+}) {
   const snap = useDeck();
   const quiet = snap.doc.settings.quiet;
   const local = formatClock(snap.now);
@@ -125,6 +135,17 @@ function Topbar({ onOpenSync, onToggleSidebar }: { onOpenSync: () => void; onTog
         </span>
       </div>
       <div className="topbar-right">
+        <button
+          type="button"
+          className="topbar-cmd"
+          onClick={onOpenPalette}
+          title="Палитра команд и быстрый переход (Ctrl+K)"
+          aria-label="Открыть палитру команд"
+        >
+          <Search size={15} />
+          <span className="topbar-cmd-label">Команды</span>
+          <kbd>Ctrl K</kbd>
+        </button>
         <SyncPill onClick={onOpenSync} />
         <button
           type="button"
@@ -307,6 +328,7 @@ export default function App() {
   const snap = useDeck();
   const [route, setRoute] = useState<Route>(() => parseHash().route);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
 
@@ -318,6 +340,38 @@ export default function App() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  // Ctrl+K / Cmd+K opens the command palette from anywhere.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Desktop shell: tray menu and the global Ctrl+Shift+Space hotkey send timer commands.
+  useEffect(() => {
+    const bridge = window.focusDeck;
+    if (!bridge) return;
+    return bridge.onCommand((command) => deckStore.handleDesktopCommand(command));
+  }, []);
+
+  // Keep the tray tooltip / menu in sync with the local timer state.
+  const timerMode = snap.timer.mode;
+  const timerRunning = snap.timer.running;
+  const timerRemaining = snap.timer.remainingSec;
+  useEffect(() => {
+    const bridge = window.focusDeck;
+    if (!bridge || !snap.ready) return;
+    const timer = setTimeout(() => {
+      void bridge.updateTray({ mode: timerMode, running: timerRunning, remainingSec: timerRemaining }).catch(() => undefined);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [timerMode, timerRunning, timerRemaining, snap.ready]);
 
   const navigate = useCallback((next: Route) => {
     setRoute(next);
@@ -369,7 +423,7 @@ export default function App() {
         )}
 
         <div className="app-main">
-          <Topbar onOpenSync={openSync} onToggleSidebar={() => setDrawerOpen(true)} />
+          <Topbar onOpenSync={openSync} onOpenPalette={() => setPaletteOpen(true)} onToggleSidebar={() => setDrawerOpen(true)} />
           <PairBanner />
           <main className="app-content" ref={mainRef}>
             <div className="page-heading">
@@ -390,6 +444,7 @@ export default function App() {
 
         <MobileNav route={route} onNavigate={navigate} />
         <SyncModal open={syncOpen} onClose={() => setSyncOpen(false)} onOpenSettings={() => navigate('settings')} />
+        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
         <Toasts />
       </div>
     </UiContext.Provider>

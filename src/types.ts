@@ -108,6 +108,16 @@ export interface ExternalApp {
   url: string;
 }
 
+/** A connected external app / local tool that can be opened inside Focus Deck. */
+export interface ExternalAppItem extends Stamped {
+  id: string;
+  name: string;
+  url: string;
+  createdAt: number;
+  updatedAt: number;
+  lastOpenedAt?: number;
+}
+
 export interface Settings extends Stamped {
   focusMin: number;
   breakMin: number;
@@ -131,6 +141,7 @@ export interface WorkspaceDoc {
   sessions: Record<string, SessionItem>;
   watches: Record<string, RadarItem>;
   radarEvents: Record<string, RadarEvent>;
+  apps: Record<string, ExternalAppItem>;
   settings: Settings;
 }
 
@@ -148,7 +159,16 @@ export interface RuntimeState {
   timer: TimerState;
   activePlanId: string | null;
   activeLinkId?: string | null;
+  embeddedAppId?: string | null;
 }
+
+export interface TrayState {
+  mode: TimerMode;
+  running: boolean;
+  remainingSec: number;
+}
+
+export type DesktopCommand = 'timer-toggle' | 'timer-reset';
 
 export interface StoredWorkspace {
   doc: WorkspaceDoc;

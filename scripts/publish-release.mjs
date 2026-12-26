@@ -1,4 +1,5 @@
 // Publishes desktop artifacts (release/) as a GitHub Release on the current repo.
+// Version comes from package.json (TAG = v<version>).
 // Token is read from Windows Credential Manager (target: git:https://github.com) or GITHUB_TOKEN; never printed.
 // Usage: node scripts/publish-release.mjs
 import fs from 'node:fs/promises';
@@ -8,8 +9,10 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_NAME = process.env.FD_REPO || 'focus-deck';
-const TAG = 'v1.0.0';
 const API = 'https://api.github.com';
+const pkg = JSON.parse(await fs.readFile(path.join(ROOT, 'package.json'), 'utf8'));
+const VERSION = pkg.version;
+const TAG = `v${VERSION}`;
 
 function readToken() {
   if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN.trim();
@@ -69,11 +72,40 @@ async function api(method, url, body, allow404 = false) {
   return text ? JSON.parse(text) : null;
 }
 
+function releaseBody(homepage) {
+  return [
+    `**Focus Deck ${VERSION}** — рабочий стол внимания.`,
+    '',
+    '### Что нового в 1.1.0',
+    '- **Внешнее приложение**: блок «Встроенные окна» с полями «Название» и «Ссылка», кнопками «Открыть в встроенном окне» / «Открыть во вкладке» и подсказкой «только http / https».',
+    '- **Подключённые приложения**: несколько приложений в виде чипов (монограмма, название, хост, метка «в окне»), переключение, редактирование и отключение. Список синхронизируется между устройствами.',
+    '- **Встроенное окно**: в десктопе — изолированный `<webview>` (только http/https, без Node.js и preload, отдельная сессия), кнопки «Назад», «Перезагрузить», «Во вкладке», полноэкранный режим (Esc), экран ошибки с повтором. В веб-версии — безопасный `iframe` с подсказкой и запасным открытием во вкладке.',
+    '- **Палитра команд `Ctrl+K`**: переходы по разделам, управление таймером, тихим режимом и звуком, синхронизация, экспорт, открытие подключённых приложений и быстрый запуск ссылок с клавиатуры.',
+    '- **Импорт закладок из браузера**: кнопка «Импорт закладок» на странице «Ссылки» читает HTML-экспорт Chrome / Edge / Яндекс Браузера / Firefox / Safari, переносит папки в теги и темы, пропускает дубли и не-http ссылки.',
+    '- **Трей и горячая клавиша**: иконка в системном трее с таймером и меню (старт/пауза, сброс, показать/скрыть), глобальная комбинация `Ctrl+Shift+Space` для старта/паузы.',
+    '',
+    '### Десктоп (Windows x64)',
+    `- \`FocusDeck-Setup-${VERSION}.exe\` — установщик (NSIS): ярлыки в меню «Пуск» и на рабочем столе, выбор папки установки.`,
+    `- \`FocusDeck-Portable-${VERSION}.exe\` — портативный запуск без установки.`,
+    '- Локальная база: `%APPDATA%/FocusDeck/focusdeck.sqlite` (SQLite, WAL).',
+    '',
+    '### Веб-версия',
+    `- Публичная ссылка: ${homepage}`,
+    '- Устанавливается как PWA, открывается офлайн после первого визита.',
+    '',
+    '### Синхронизация',
+    '- Один код пространства (`XXXX-XXXX-…`) объединяет устройства. Данные шифруются AES-256-GCM и сжимаются gzip.',
+    '- Офлайн-правки копятся локально и сливаются при подключении (HLC LWW по полям, удаление побеждает).',
+    '- Документы версии 1.0.x автоматически получают коллекцию подключённых приложений при обновлении.',
+  ].join('\n');
+}
+
 async function main() {
   const me = await api('GET', '/user');
   const owner = me.login;
   const repo = await api('GET', `/repos/${owner}/${REPO_NAME}`);
   const releaseUrl = `https://github.com/${owner}/${REPO_NAME}/releases/tag/${TAG}`;
+  const body = releaseBody(repo.homepage);
 
   let release = await api('GET', `/repos/${owner}/${REPO_NAME}/releases/tags/${TAG}`, undefined, true);
   if (!release) {
@@ -81,35 +113,24 @@ async function main() {
     release = await api('POST', `/repos/${owner}/${REPO_NAME}/releases`, {
       tag_name: TAG,
       target_commitish: 'main',
-      name: 'Focus Deck 1.0.0',
-      body: [
-        '**Focus Deck 1.0.0** — рабочий стол внимания.',
-        '',
-        '### Десктоп (Windows x64)',
-        '- `FocusDeck-Setup-1.0.0.exe` — установщик (NSIS): ярлыки в меню «Пуск» и на рабочем столе, выбор папки установки.',
-        '- `FocusDeck-Portable-1.0.0.exe` — портативный запуск без установки.',
-        '- Локальная база: `%APPDATA%/FocusDeck/focusdeck.sqlite` (SQLite, WAL).',
-        '',
-        '### Веб-версия',
-        `- Публичная ссылка: ${repo.homepage}`,
-        '- Устанавливается как PWA, открывается офлайн после первого визита.',
-        '',
-        '### Синхронизация',
-        '- Один код пространства (`XXXX-XXXX-…`) объединяет устройства. Данные шифруются AES-256-GCM и сжимаются gzip.',
-        '- Офлайн-правки копятся локально и сливаются при подключении (HLC LWW по полям, удаление побеждает).',
-      ].join('\n'),
+      name: `Focus Deck ${VERSION}`,
+      body,
       draft: false,
       prerelease: false,
     });
   } else {
-    console.log(`Release ${TAG} already exists.`);
+    console.log(`Release ${TAG} already exists — updating notes.`);
+    release = await api('PATCH', `/repos/${owner}/${REPO_NAME}/releases/${release.id}`, {
+      name: `Focus Deck ${VERSION}`,
+      body,
+    });
   }
 
   const assets = await api('GET', `/repos/${owner}/${REPO_NAME}/releases/${release.id}/assets`);
   const have = new Set((assets || []).map((a) => a.name));
   const files = [
-    { name: 'FocusDeck-Setup-1.0.0.exe', file: path.join(ROOT, 'release', 'FocusDeck-Setup-1.0.0.exe'), label: 'Focus Deck 1.0.0 — установщик Windows x64' },
-    { name: 'FocusDeck-Portable-1.0.0.exe', file: path.join(ROOT, 'release', 'FocusDeck-Portable-1.0.0.exe'), label: 'Focus Deck 1.0.0 — портативная сборка Windows x64' },
+    { name: `FocusDeck-Setup-${VERSION}.exe`, file: path.join(ROOT, 'release', `FocusDeck-Setup-${VERSION}.exe`), label: `Focus Deck ${VERSION} — установщик Windows x64` },
+    { name: `FocusDeck-Portable-${VERSION}.exe`, file: path.join(ROOT, 'release', `FocusDeck-Portable-${VERSION}.exe`), label: `Focus Deck ${VERSION} — портативная сборка Windows x64` },
   ];
 
   for (const f of files) {

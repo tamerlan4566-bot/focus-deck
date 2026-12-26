@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeTheme, Tray, globalShortcut, nativeImage, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -20,7 +20,11 @@ if (process.env.FD_USER_DATA) {
 let db = null;
 let dbPath = '';
 let mainWindow = null;
+let tray = null;
 let currentWorkspaceCode = '';
+const trayState = { mode: 'focus', running: false, remainingSec: 1500 };
+let trayMenuKey = '';
+const TIMER_LABELS = { focus: 'Фокус', break: 'Перерыв', longBreak: 'Отдых' };
 
 // ------------------------------------------------------------------ database
 
@@ -88,6 +92,89 @@ function isAllowedPairUrl(value) {
 function safeFileName(name, fallback) {
   const base = typeof name === 'string' ? path.basename(name).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').trim() : '';
   return base || fallback;
+}
+
+// ------------------------------------------------------------- tray & hotkeys
+
+function formatTrayTime(totalSeconds) {
+  const s = Math.max(0, Math.round(totalSeconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const mm = String(m).padStart(2, '0');
+  const ss = String(sec).padStart(2, '0');
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function sendCommand(command) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send('fd:command', command);
+}
+
+function buildTrayMenu() {
+  const label = TIMER_LABELS[trayState.mode] || 'Таймер';
+  const time = formatTrayTime(trayState.remainingSec);
+  const statusText = trayState.running ? `${label} · ${time}` : `${label} · ${time} (пауза)`;
+  return Menu.buildFromTemplate([
+    { label: statusText, enabled: false },
+    { label: trayState.running ? 'Пауза' : 'Запустить таймер', click: () => sendCommand('timer-toggle') },
+    { label: 'Сбросить таймер', click: () => sendCommand('timer-reset') },
+    { type: 'separator' },
+    { label: 'Показать Focus Deck', click: () => showMainWindow() },
+    { label: 'Скрыть в трей', click: () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide(); } },
+    { type: 'separator' },
+    { label: 'Ctrl+Shift+Space — старт / пауза', enabled: false },
+    { label: 'Выйти из Focus Deck', click: () => app.quit() },
+  ]);
+}
+
+function applyTrayState(next, force = false) {
+  if (next && typeof next === 'object') {
+    if (['focus', 'break', 'longBreak'].includes(next.mode)) trayState.mode = next.mode;
+    trayState.running = !!next.running;
+    if (Number.isFinite(next.remainingSec)) trayState.remainingSec = Math.max(0, Math.round(next.remainingSec));
+  }
+  if (!tray) return;
+  const label = TIMER_LABELS[trayState.mode] || 'Таймер';
+  const time = formatTrayTime(trayState.remainingSec);
+  tray.setToolTip(`Focus Deck — ${label} ${time}${trayState.running ? '' : ' · пауза'}`);
+  // Rebuild the menu every few seconds (or on state change) so the countdown stays fresh
+  // without recreating the native menu on every single tick.
+  const key = `${trayState.mode}|${trayState.running ? 1 : 0}|${Math.floor(trayState.remainingSec / 5)}`;
+  if (force || key !== trayMenuKey) {
+    trayMenuKey = key;
+    tray.setContextMenu(buildTrayMenu());
+  }
+}
+
+function createTray() {
+  if (tray) return;
+  const candidates = [
+    path.join(__dirname, '..', 'dist', 'icons', 'icon-192.png'),
+    path.join(__dirname, '..', 'build-assets', 'icon.ico'),
+  ];
+  const source = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!source) return;
+  try {
+    let icon = nativeImage.createFromPath(source);
+    if (icon.isEmpty()) return;
+    icon = icon.resize({ width: 16, height: 16, quality: 'best' });
+    tray = new Tray(icon);
+    tray.on('click', () => showMainWindow());
+    tray.on('double-click', () => showMainWindow());
+    tray.setToolTip('Focus Deck');
+    applyTrayState(trayState, true);
+  } catch (err) {
+    console.warn('[Focus Deck] tray unavailable:', err && err.message);
+    tray = null;
+  }
 }
 
 // ----------------------------------------------------------------------- ipc
@@ -190,6 +277,11 @@ function registerIpc() {
     currentWorkspaceCode = code;
     kvSet('meta.workspaceCode', code);
   });
+
+  ipcMain.handle('fd:tray-state', (_event, state) => {
+    if (!state || typeof state !== 'object') return;
+    applyTrayState(state);
+  });
 }
 
 // -------------------------------------------------------------------- window
@@ -220,6 +312,8 @@ function createWindow() {
       sandbox: true,
       webSecurity: true,
       spellcheck: false,
+      // Connected apps are embedded through a hardened <webview> (see will-attach-webview).
+      webviewTag: true,
     },
   });
 
@@ -250,11 +344,61 @@ function createWindow() {
     if (isHttpUrl(url) && url !== current) void shell.openExternal(url);
   });
 
-  mainWindow.webContents.on('will-attach-webview', (event) => event.preventDefault());
+  // Embedded external apps: only http(s), always sandboxed, no preload, dedicated persistent session.
+  mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
+    if (!isHttpUrl(params.src)) {
+      event.preventDefault();
+      return;
+    }
+    delete webPreferences.preload;
+    webPreferences.nodeIntegration = false;
+    webPreferences.nodeIntegrationInSubFrames = false;
+    webPreferences.contextIsolation = true;
+    webPreferences.sandbox = true;
+    webPreferences.webSecurity = true;
+    webPreferences.allowRunningInsecureContent = false;
+    webPreferences.webviewTag = false;
+    if (params.partition !== 'persist:focus-apps') params.partition = 'persist:focus-apps';
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+}
+
+// ------------------------------------------------------ embedded app hardening
+
+const APP_PARTITION = 'persist:focus-apps';
+
+function hardenGuest(contents) {
+  // External pages open new windows in the system browser; never as extra Electron windows.
+  contents.setWindowOpenHandler(({ url }) => {
+    if (isHttpUrl(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  // Guests may navigate among http(s) pages (logins, redirects), but never to file:// or custom schemes.
+  contents.on('will-navigate', (event, url) => {
+    if (!isHttpUrl(url)) event.preventDefault();
+  });
+  contents.on('will-redirect', (event, url) => {
+    if (!isHttpUrl(url)) event.preventDefault();
+  });
+}
+
+function setupAppSession() {
+  const ses = session.fromPartition(APP_PARTITION);
+  // Connected apps get a normal browser-like session, minus privileged permissions.
+  const allowed = new Set(['clipboard-sanitized-write', 'fullscreen']);
+  ses.setPermissionRequestHandler((_wc, permission, callback) => callback(allowed.has(permission)));
+  ses.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
+}
+
+function registerHotkeys() {
+  try {
+    globalShortcut.register('CommandOrControl+Shift+Space', () => sendCommand('timer-toggle'));
+  } catch (err) {
+    console.warn('[Focus Deck] global shortcut unavailable:', err && err.message);
+  }
 }
 
 // ----------------------------------------------------------------- lifecycle
@@ -279,11 +423,21 @@ if (!gotLock) {
       return;
     }
     registerIpc();
+    setupAppSession();
+    app.on('web-contents-created', (_event, contents) => {
+      if (contents.getType() === 'webview') hardenGuest(contents);
+    });
     createWindow();
+    createTray();
+    registerHotkeys();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
+  });
+
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll();
   });
 
   app.on('window-all-closed', () => {

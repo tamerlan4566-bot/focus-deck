@@ -14,6 +14,15 @@ const api = {
   radarFetch: (url) => ipcRenderer.invoke('fd:radar-fetch', url),
   saveTextFile: (defaultName, content) => ipcRenderer.invoke('fd:save-file', defaultName, content),
   setWorkspaceCode: (code) => ipcRenderer.invoke('fd:set-workspace-code', code),
+  updateTray: (state) => ipcRenderer.invoke('fd:tray-state', state),
+  onCommand: (handler) => {
+    if (typeof handler !== 'function') return () => {};
+    const listener = (_event, command) => {
+      if (command === 'timer-toggle' || command === 'timer-reset') handler(command);
+    };
+    ipcRenderer.on('fd:command', listener);
+    return () => ipcRenderer.removeListener('fd:command', listener);
+  },
 };
 
 contextBridge.exposeInMainWorld('focusDeck', Object.freeze(api));

@@ -107,6 +107,11 @@ export function isWorkspaceDoc(value: unknown): value is WorkspaceDoc {
     const col = v[name];
     if (!col || typeof col !== 'object' || Array.isArray(col)) return false;
   }
+  // `apps` is optional for backward compatibility with 1.0.x documents;
+  // if present it must be a collection object.
+  if (v.apps !== undefined) {
+    if (!v.apps || typeof v.apps !== 'object' || Array.isArray(v.apps)) return false;
+  }
   const settings = v.settings as Record<string, unknown> | undefined;
   if (!settings || typeof settings !== 'object' || !settings._m) return false;
   return v.schema === 2;

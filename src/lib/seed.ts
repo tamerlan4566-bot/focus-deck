@@ -1,4 +1,6 @@
 import type {
+  ExternalApp,
+  ExternalAppItem,
   FindItem,
   LinkItem,
   PlanItem,
@@ -10,6 +12,8 @@ import type {
   WorkspaceDoc,
 } from '../types';
 import type { HLC } from './crdt';
+
+export const DEFAULT_APP_ID = 'app-default';
 
 export const DEFAULT_SETTINGS: Omit<Settings, '_m'> = {
   focusMin: 25,
@@ -42,8 +46,40 @@ export function createBlankDoc(): WorkspaceDoc {
     sessions: {},
     watches: {},
     radarEvents: {},
+    apps: {},
     settings: { ...DEFAULT_SETTINGS, externalApp: { ...DEFAULT_SETTINGS.externalApp }, _m: {} },
   };
+}
+
+/**
+ * Adds collections introduced after the first release (connected apps) to an
+ * older stored/imported document. Deterministic, so every device upgrading the
+ * same legacy workspace derives the same app id and converges on sync.
+ */
+export function upgradeDoc(doc: WorkspaceDoc): WorkspaceDoc {
+  const existing = (doc as Partial<WorkspaceDoc>).apps;
+  if (existing && typeof existing === 'object' && !Array.isArray(existing)) return doc;
+  const settings = (doc.settings ?? {}) as unknown as Record<string, unknown>;
+  const rawExt = settings.externalApp;
+  const ext: ExternalApp =
+    rawExt && typeof rawExt === 'object'
+      ? {
+          name: typeof (rawExt as ExternalApp).name === 'string' && (rawExt as ExternalApp).name.trim() ? (rawExt as ExternalApp).name.trim() : DEFAULT_SETTINGS.externalApp.name,
+          url: typeof (rawExt as ExternalApp).url === 'string' && (rawExt as ExternalApp).url.trim() ? (rawExt as ExternalApp).url.trim() : DEFAULT_SETTINGS.externalApp.url,
+        }
+      : { ...DEFAULT_SETTINGS.externalApp };
+  const meta = settings._m as Record<string, string> | undefined;
+  const stamp = (meta && typeof meta.externalApp === 'string' && meta.externalApp) || '1:0:legacy';
+  const legacy: ExternalAppItem = {
+    id: DEFAULT_APP_ID,
+    name: ext.name,
+    url: ext.url,
+    createdAt: 0,
+    updatedAt: 0,
+    _m: {},
+  };
+  for (const key of ['name', 'url', 'createdAt', 'updatedAt']) legacy._m[key] = stamp;
+  return { ...doc, apps: { [legacy.id]: legacy } };
 }
 
 export function createSeedDoc(hlc: HLC, now = Date.now()): WorkspaceDoc {
@@ -351,6 +387,17 @@ export function createSeedDoc(hlc: HLC, now = Date.now()): WorkspaceDoc {
     watch('wch-linear', 'https://linear.app/changelog', 'Linear Changelog', 'daily', 'watching', 'Искать обновления про ритм работы и планирование.', now - 1 * DAY),
   ];
 
+  const defaultApp: ExternalAppItem = stamped(
+    {
+      id: DEFAULT_APP_ID,
+      name: settings.externalApp.name,
+      url: settings.externalApp.url,
+      createdAt: now - 9 * DAY,
+      updatedAt: now - 9 * DAY,
+    },
+    hlc.next(),
+  );
+
   return {
     schema: 2,
     links: Object.fromEntries(links.map((item) => [item.id, item])),
@@ -359,6 +406,7 @@ export function createSeedDoc(hlc: HLC, now = Date.now()): WorkspaceDoc {
     sessions: Object.fromEntries(sessions.map((item) => [item.id, item])),
     watches: Object.fromEntries(watches.map((item) => [item.id, item])),
     radarEvents: {},
+    apps: { [defaultApp.id]: defaultApp },
     settings,
   };
 }

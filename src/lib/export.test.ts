@@ -38,6 +38,23 @@ describe('backup export / import', () => {
     expect(imported.doc.settings._m).toEqual({});
   });
 
+  it('upgrades 1.0.x backups without connected apps and keeps newer ones', () => {
+    const doc = createSeedDoc(Object.assign(new HLC('dev-export-04'), { lastMs: NOW - 1000 }), NOW);
+    const legacy = JSON.parse(JSON.stringify(doc));
+    delete legacy.apps;
+    legacy.settings.externalApp = { name: 'AI Tracker', url: 'http://127.0.0.1:8080/' };
+    const upgraded = parseBackup(JSON.stringify(legacy));
+    const apps = Object.values(upgraded.doc.apps).filter((a) => !a._x);
+    expect(apps).toHaveLength(1);
+    expect(apps[0].id).toBe('app-default');
+    expect(apps[0].name).toBe('AI Tracker');
+    expect(apps[0].url).toBe('http://127.0.0.1:8080/');
+
+    // A 1.1 document keeps its own apps untouched through a backup round-trip.
+    expect(Object.keys(parseBackup(buildBackup(doc, CODE)).doc.apps).length).toBeGreaterThan(0);
+    expect(parseBackup(buildBackup(doc, CODE)).doc.apps).toEqual(doc.apps);
+  });
+
   it('rejects invalid files with clear errors', () => {
     expect(() => parseBackup('not json')).toThrow('JSON');
     expect(() => parseBackup('null')).toThrow();

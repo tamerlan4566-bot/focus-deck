@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react';
 import {
   type AppInfo,
   type Cadence,
+  type DesktopCommand,
+  type ExternalAppItem,
   type FindItem,
   type LinkItem,
   type LinkStatus,
@@ -24,9 +26,10 @@ import {
 } from '../types';
 import { HLC, mergeDocs } from '../lib/crdt';
 import { formatCode, generateWorkspaceCode, isValidCode, normalizeCode } from '../lib/crypto';
-import { domainOf, isValidHttpUrl, normalizeUrl, titleFromUrl } from '../lib/domain';
+import { domainOf, isValidHttpUrl, normalizeAppUrl, normalizeUrl, titleFromUrl } from '../lib/domain';
 import { randomHex, uid } from '../lib/id';
-import { createBlankDoc, createSeedDoc, DEFAULT_SETTINGS } from '../lib/seed';
+import { createBlankDoc, createSeedDoc, DEFAULT_APP_ID, DEFAULT_SETTINGS, upgradeDoc } from '../lib/seed';
+import type { ParsedBookmark } from '../lib/bookmarks';
 import { SYNC_BROKER, SyncEngine, type EngineStatus } from '../lib/sync';
 import {
   getAppInfo,
@@ -39,7 +42,7 @@ import {
 } from '../lib/storage';
 import { buildBackup, linksToCsv, parseBackup } from '../lib/export';
 import { buildSnapshot, fetchRadarHtml } from '../lib/radar';
-import { CADENCE_META, LINK_STATUS_META } from '../lib/meta';
+import { CADENCE_META, LINK_STATUS_META, TOPICS } from '../lib/meta';
 import { soundEngine } from '../lib/audio';
 import { dayKey, pluralRu, startOfDay } from '../lib/time';
 
@@ -53,6 +56,7 @@ export interface DeckSnapshot {
   sync: SyncState;
   timer: TimerState;
   activePlanId: string | null;
+  embeddedAppId: string | null;
   now: number;
   toasts: ToastMessage[];
   checkingWatchIds: string[];
@@ -194,6 +198,7 @@ class DeckStore {
       },
       timer: defaultTimer(),
       activePlanId: null,
+      embeddedAppId: null,
       now: Date.now(),
       toasts: [],
       checkingWatchIds: [],
@@ -261,7 +266,8 @@ class DeckStore {
         awaitingSeed = true;
       } else if (stored && stored.doc && stored.workspaceCode) {
         workspaceCode = formatCode(stored.workspaceCode);
-        doc = stored.doc;
+        // Documents saved by 1.0.x have no `apps` collection yet: derive it deterministically.
+        doc = upgradeDoc(stored.doc);
       } else {
         workspaceCode = generateWorkspaceCode();
         doc = createSeedDoc(this.hlc, Date.now());
@@ -280,6 +286,9 @@ class DeckStore {
         activePlanId = nextUndonePlan(doc) ?? null;
       }
 
+      const embeddedAppId =
+        runtime?.embeddedAppId && isAlive(doc.apps[runtime.embeddedAppId]) ? runtime.embeddedAppId : null;
+
       this.snapshot = {
         ...this.snapshot,
         ready: true,
@@ -289,6 +298,7 @@ class DeckStore {
         appInfo,
         timer,
         activePlanId,
+        embeddedAppId,
         now: Date.now(),
         awaitingSeed,
         pairSuggestion,
@@ -368,6 +378,7 @@ class DeckStore {
       timer: this.snapshot.timer,
       activePlanId: this.snapshot.activePlanId,
       activeLinkId: null,
+      embeddedAppId: this.snapshot.embeddedAppId,
     };
   }
 
@@ -438,7 +449,11 @@ class DeckStore {
         timer = { ...timer, remainingSec: newDur };
       }
     }
-    this.snapshot = { ...this.snapshot, doc: next, timer, ...extra };
+    const prevEmbedded = this.snapshot.embeddedAppId;
+    const embeddedAppId =
+      prevEmbedded && next.apps && isAlive(next.apps[prevEmbedded]) ? prevEmbedded : null;
+    this.snapshot = { ...this.snapshot, doc: next, timer, embeddedAppId, ...extra };
+    if (prevEmbedded !== embeddedAppId) this.scheduleRuntimePersist();
     const audioChanged =
       prevSettings.sound !== nextSettings.sound ||
       prevSettings.volume !== nextSettings.volume ||
@@ -473,6 +488,7 @@ class DeckStore {
       this.snapshot = {
         ...this.snapshot,
         activePlanId: active,
+        embeddedAppId: null,
         timer: { ...this.snapshot.timer, remainingSec: durationFor(this.snapshot.timer.mode, seeded.settings) },
       };
       this.emit();
@@ -492,7 +508,10 @@ class DeckStore {
     const draft = structuredClone(this.snapshot.doc);
     if (fn(draft) === false) return;
     this.hlc.observeDoc(draft);
-    this.snapshot = { ...this.snapshot, doc: draft };
+    const prevEmbedded = this.snapshot.embeddedAppId;
+    const embeddedAppId = prevEmbedded && draft.apps && isAlive(draft.apps[prevEmbedded]) ? prevEmbedded : null;
+    this.snapshot = { ...this.snapshot, doc: draft, embeddedAppId };
+    if (prevEmbedded !== embeddedAppId) this.scheduleRuntimePersist();
     this.emit();
     this.schedulePersist();
     this.sync.notifyLocalChange();
@@ -890,6 +909,196 @@ class DeckStore {
       setFields(target, { openCount: (target.openCount || 0) + 1, lastOpenedAt: now }, this.stamp());
     });
     void bridgeOpenExternal(link.url).catch(() => this.toast('Не удалось открыть ссылку', 'warn'));
+  }
+
+  // ----------------------------------------------------------- connected apps
+
+  /** Adds a connected app (or returns the existing one with the same name or URL). */
+  addApp(input: { name: string; url: string }): string | null {
+    const name = input.name.trim().slice(0, 60);
+    const url = normalizeAppUrl(input.url);
+    if (!name) {
+      this.toast('Укажите название приложения', 'warn');
+      return null;
+    }
+    if (!isValidHttpUrl(url)) {
+      this.toast('Ссылка должна начинаться с http:// или https://', 'warn');
+      return null;
+    }
+    const existing = Object.values(this.snapshot.doc.apps)
+      .filter(isAlive)
+      .find((a) => a.url === url || a.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      this.toast(`«${existing.name}» уже подключено — открываю`, 'info');
+      return existing.id;
+    }
+    const id = uid('app');
+    const now = Date.now();
+    const app: ExternalAppItem = { id, name, url, createdAt: now, updatedAt: now, _m: {} };
+    setFields(app, { name, url, createdAt: now, updatedAt: now }, this.stamp());
+    let added = false;
+    this.mutate((draft) => {
+      if (!draft.apps) draft.apps = {};
+      draft.apps[id] = app;
+      added = true;
+    });
+    if (!added) return null;
+    this.toast(`Приложение «${name}» подключено`, 'success');
+    return id;
+  }
+
+  updateApp(id: string, patch: { name?: string; url?: string }): boolean {
+    const current = this.snapshot.doc.apps[id];
+    if (!isAlive(current)) return false;
+    const candidate: Record<string, unknown> = {};
+    if (patch.name !== undefined) {
+      const name = patch.name.trim().slice(0, 60);
+      if (!name) {
+        this.toast('Укажите название приложения', 'warn');
+        return false;
+      }
+      candidate.name = name;
+    }
+    if (patch.url !== undefined) {
+      const url = normalizeAppUrl(patch.url);
+      if (!isValidHttpUrl(url)) {
+        this.toast('Ссылка должна начинаться с http:// или https://', 'warn');
+        return false;
+      }
+      candidate.url = url;
+    }
+    let changed = false;
+    this.mutate((draft) => {
+      const app = draft.apps?.[id];
+      if (!isAlive(app)) return false;
+      const fields = changedFields(app, candidate);
+      if (Object.keys(fields).length === 0) return false;
+      const stamp = this.stamp();
+      fields.updatedAt = Date.now();
+      setFields(app, fields, stamp);
+      // Keep the legacy 1.0.x field in sync so older clients still show the right app.
+      if (id === DEFAULT_APP_ID) {
+        setFields(draft.settings, { externalApp: { name: app.name, url: app.url } }, stamp);
+      }
+      changed = true;
+    });
+    return changed;
+  }
+
+  removeApp(id: string): void {
+    const app = this.snapshot.doc.apps[id];
+    if (!isAlive(app)) return;
+    this.mutate(
+      (draft) => {
+        const target = draft.apps[id];
+        if (!isAlive(target)) return false;
+        const stamp = this.stamp();
+        target._x = stamp;
+        target._m = {};
+      },
+      { toast: `Приложение «${app.name}» отключено`, tone: 'info' },
+    );
+  }
+
+  /** Opens a connected app inside the embedded window (desktop <webview> / web iframe). */
+  openEmbeddedApp(id: string): boolean {
+    const app = this.snapshot.doc.apps[id];
+    if (!isAlive(app)) return false;
+    if (!isValidHttpUrl(app.url)) {
+      this.toast('У приложения некорректная ссылка — исправьте её в форме выше', 'warn');
+      return false;
+    }
+    this.snapshot = { ...this.snapshot, embeddedAppId: id };
+    this.emit();
+    this.scheduleRuntimePersist();
+    const now = Date.now();
+    this.mutate((draft) => {
+      const target = draft.apps[id];
+      if (!isAlive(target)) return false;
+      setFields(target, { lastOpenedAt: now }, this.stamp());
+    });
+    return true;
+  }
+
+  closeEmbeddedApp(): void {
+    if (this.snapshot.embeddedAppId === null) return;
+    this.snapshot = { ...this.snapshot, embeddedAppId: null };
+    this.emit();
+    this.scheduleRuntimePersist();
+  }
+
+  /** Desktop tray/hotkey commands. */
+  handleDesktopCommand(command: DesktopCommand): void {
+    if (command === 'timer-toggle') this.toggleTimer();
+    else if (command === 'timer-reset') this.resetTimer();
+  }
+
+  toggleTimer(): void {
+    if (this.snapshot.timer.running) this.pauseTimer();
+    else this.startTimer();
+  }
+
+  /** Bulk-adds links imported from a browser bookmarks file, skipping duplicates. */
+  importBookmarks(items: ParsedBookmark[]): { added: number; skipped: number } {
+    if (!this.snapshot.ready || items.length === 0) return { added: 0, skipped: 0 };
+    const seen = new Set<string>();
+    for (const link of Object.values(this.snapshot.doc.links)) {
+      if (isAlive(link)) seen.add(link.url);
+    }
+    const now = Date.now();
+    const fresh: LinkItem[] = [];
+    let skipped = 0;
+    for (const item of items) {
+      const url = normalizeUrl(item.url);
+      if (!isValidHttpUrl(url) || seen.has(url)) {
+        skipped += 1;
+        continue;
+      }
+      seen.add(url);
+      const id = uid('lnk');
+      const link: LinkItem = {
+        id,
+        url,
+        title: (item.title || '').trim().slice(0, 140) || titleFromUrl(url),
+        domain: domainOf(url),
+        status: 'queued',
+        tags: normalizeTags(item.tags || []),
+        notes: item.folder ? `Из папки «${item.folder}»` : '',
+        progress: 0,
+        topic: TOPICS.includes(item.topic as (typeof TOPICS)[number]) ? item.topic : 'Другое',
+        createdAt: item.addedAt && item.addedAt <= now ? item.addedAt : now,
+        updatedAt: now,
+        openCount: 0,
+        _m: {},
+      };
+      setFields(
+        link,
+        {
+          url: link.url,
+          title: link.title,
+          domain: link.domain,
+          status: link.status,
+          tags: link.tags,
+          notes: link.notes,
+          progress: link.progress,
+          topic: link.topic,
+          createdAt: link.createdAt,
+          updatedAt: link.updatedAt,
+          openCount: 0,
+        },
+        this.stamp(),
+      );
+      fresh.push(link);
+    }
+    if (fresh.length === 0) return { added: 0, skipped };
+    this.mutate((draft) => {
+      for (const link of fresh) draft.links[link.id] = link;
+    });
+    this.toast(
+      fresh.length === 1 ? 'Импортирована 1 закладка' : `Импортировано закладок: ${fresh.length}`,
+      'success',
+    );
+    return { added: fresh.length, skipped };
   }
 
   // -------------------------------------------------------------------- finds
@@ -1310,6 +1519,7 @@ class DeckStore {
       awaitingSeed: true,
       pairSuggestion: null,
       activePlanId: null,
+      embeddedAppId: null,
       timer: defaultTimer(seeded.settings.focusMin),
       sync: { ...this.snapshot.sync, status: 'connecting', error: null, workspaceCode: code },
       lastRemoteAt: null,
@@ -1334,6 +1544,7 @@ class DeckStore {
       awaitingSeed: false,
       pairSuggestion: null,
       activePlanId: nextUndonePlan(doc),
+      embeddedAppId: null,
       timer: defaultTimer(doc.settings.focusMin),
       sync: { ...this.snapshot.sync, status: 'connecting', error: null, workspaceCode: code, lastSyncAt: null },
       lastRemoteAt: null,

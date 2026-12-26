@@ -1,4 +1,4 @@
-import type { Settings, Stamp, Stamped, WorkspaceDoc } from '../types';
+import type { ExternalAppItem, Settings, Stamp, Stamped, WorkspaceDoc } from '../types';
 
 /**
  * Hybrid Logical Clock.
@@ -196,6 +196,11 @@ export function mergeDocs(local: WorkspaceDoc, remote: WorkspaceDoc): MergeResul
     sessions: mergeCollection(local.sessions, remote.sessions),
     watches: mergeCollection(local.watches, remote.watches),
     radarEvents: mergeCollection(local.radarEvents, remote.radarEvents),
+    // `apps` appeared in 1.1.0: older documents (or older peers) may not have it yet.
+    apps: mergeCollection<ExternalAppItem>(
+      (local.apps as Record<string, ExternalAppItem> | undefined) ?? {},
+      (remote.apps as Record<string, ExternalAppItem> | undefined) ?? {},
+    ),
     settings: mergeSettings(local.settings, remote.settings),
   };
   return {

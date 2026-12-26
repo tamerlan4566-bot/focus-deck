@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Download,
@@ -9,12 +9,14 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { deckStore, useDeck } from '../state/store';
 import { isAlive, type LinkItem, type LinkStatus } from '../types';
 import { LINK_STATUS_META, LINK_STATUS_ORDER, TOPICS } from '../lib/meta';
 import { domainOf, isValidHttpUrl, normalizeUrl } from '../lib/domain';
+import { parseBookmarksHtml } from '../lib/bookmarks';
 import { timeAgo } from '../lib/time';
 import { ConfirmDialog, EmptyState, Field, Modal, Monogram, ProgressBar, Tags, cn } from '../components/ui';
 import { FindFormModal, type FindPrefill } from '../components/FindFormModal';
@@ -42,6 +44,33 @@ export function LinksPage() {
   const [toDelete, setToDelete] = useState<LinkItem | null>(null);
   const [findPrefill, setFindPrefill] = useState<FindPrefill | null>(null);
   const [findOpen, setFindOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const bookmarkInputRef = useRef<HTMLInputElement>(null);
+
+  const importBookmarksFile = async (file: File) => {
+    setImporting(true);
+    try {
+      if (file.size > 25 * 1024 * 1024) {
+        deckStore.toast('Файл закладок слишком большой (больше 25 МБ)', 'warn');
+        return;
+      }
+      const text = await file.text();
+      const parsed = parseBookmarksHtml(text);
+      if (parsed.bookmarks.length === 0) {
+        deckStore.toast('В файле не найдено http(s)-закладок. Нужен HTML-экспорт закладок из браузера', 'warn');
+        return;
+      }
+      const { skipped } = deckStore.importBookmarks(parsed.bookmarks);
+      const parts: string[] = [];
+      if (skipped > 0) parts.push(`пропущено дублей и невалидных: ${skipped}`);
+      if (parsed.truncated) parts.push('файл очень большой — импортированы первые 5000');
+      if (parts.length > 0) deckStore.toast(parts.join(' · '), 'info');
+    } catch {
+      deckStore.toast('Не удалось прочитать файл закладок', 'warn');
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const all = useMemo(
     () => Object.values(snap.doc.links).filter(isAlive).sort((a, b) => b.updatedAt - a.updatedAt),
@@ -175,6 +204,28 @@ export function LinksPage() {
               <option value="progress">По прогрессу</option>
               <option value="title">По названию</option>
             </select>
+            <input
+              ref={bookmarkInputRef}
+              type="file"
+              accept=".html,.htm,text/html"
+              className="bookmark-import-input"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void importBookmarksFile(file);
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-ghost bookmark-import-btn"
+              onClick={() => bookmarkInputRef.current?.click()}
+              disabled={importing}
+              title="Импортировать закладки из HTML-файла (Chrome, Edge, Яндекс Браузер, Firefox, Safari)"
+            >
+              <Upload size={15} /> {importing ? 'Читаем…' : 'Импорт закладок'}
+            </button>
             <button type="button" className="btn btn-ghost" onClick={() => void deckStore.exportCsv()} title="Экспортировать ссылки в CSV">
               <Download size={15} /> CSV
             </button>
