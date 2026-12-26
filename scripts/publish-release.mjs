@@ -136,6 +136,7 @@ async function main() {
   const assetsByName = new Map((assets || []).map((asset) => [asset.name, asset]));
   const files = [
     { name: `FocusDeck-Setup-${VERSION}.exe`, file: path.join(ROOT, 'release', `FocusDeck-Setup-${VERSION}.exe`), label: `Focus Deck ${VERSION} — установщик Windows x64` },
+    { name: `FocusDeck-Setup-${VERSION}.exe.blockmap`, file: path.join(ROOT, 'release', `FocusDeck-Setup-${VERSION}.exe.blockmap`), label: `Focus Deck ${VERSION} — карта блоков установщика` },
     { name: `FocusDeck-Portable-${VERSION}.exe`, file: path.join(ROOT, 'release', `FocusDeck-Portable-${VERSION}.exe`), label: `Focus Deck ${VERSION} — портативная сборка Windows x64` },
   ];
 
