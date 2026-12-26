@@ -25,6 +25,9 @@ export const SOUND_META: Record<SoundId, { label: string; hint: string }> = {
   silence: { label: 'Тишина', hint: 'Чистый фокус без шума' },
   rain: { label: 'Дождь', hint: 'Мягкий ливень за окном' },
   pink: { label: 'Розовый шум', hint: 'Ровный тёплый спектр' },
+  fire: { label: 'Костёр', hint: 'Тихое потрескивание огня' },
+  wind: { label: 'Ветер', hint: 'Мягкий ветер в листве' },
+  ocean: { label: 'Океан', hint: 'Спокойные волны у берега' },
 };
 
 export const TIMER_META: Record<TimerMode, { label: string; short: string }> = {

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AudioLines, CloudRain, Moon, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { AudioLines, CloudRain, Flame, Moon, Volume1, Volume2, VolumeX, Waves, Wind } from 'lucide-react';
 import { deckStore, useDeck } from '../state/store';
 import { SOUND_META } from '../lib/meta';
 import type { SoundId } from '../types';
@@ -9,6 +9,9 @@ const SOUNDS: Array<{ id: SoundId; icon: typeof CloudRain }> = [
   { id: 'silence', icon: VolumeX },
   { id: 'rain', icon: CloudRain },
   { id: 'pink', icon: AudioLines },
+  { id: 'fire', icon: Flame },
+  { id: 'wind', icon: Wind },
+  { id: 'ocean', icon: Waves },
 ];
 
 function SoundVisualizer({ sound, paused }: { sound: SoundId; paused: boolean }) {
@@ -57,21 +60,27 @@ function SoundVisualizer({ sound, paused }: { sound: SoundId; paused: boolean })
             0.2 * Math.sin(u * 11 + t * 2.1) * Math.sin(u * 5.3 - t * 0.8) +
             0.13 * Math.sin(i * 2.7 + t * 5.2) +
             0.08 * Math.sin(t * 9 + i);
-        } else {
+        } else if (sound === 'pink') {
           level =
             0.32 +
             0.24 * Math.sin(u * 7 - t * 1.2) +
             0.14 * Math.sin(u * 17 + t * 1.9) +
             0.07 * Math.sin(i * 3.1 + t * 3.4);
+        } else if (sound === 'fire') {
+          level = 0.18 + 0.18 * Math.sin(i * 0.7 + t * 1.2) + 0.42 * Math.pow(Math.max(0, Math.sin(i * 4.3 + t * 7)), 8);
+        } else if (sound === 'wind') {
+          level = 0.3 + 0.27 * Math.sin(u * 8 + t * 0.55) + 0.12 * Math.sin(u * 19 - t * 0.9);
+        } else {
+          level = 0.28 + 0.32 * Math.sin(u * 5 + t * 0.65) + 0.15 * Math.sin(u * 11 - t * 0.42);
         }
         const amp = active ? Math.max(0.06, Math.min(1, Math.abs(level))) : Math.max(0.06, Math.abs(level) * 0.6);
         const barH = Math.max(2, amp * (h - 4));
         const y = (h - barH) / 2;
         const grad = ctx.createLinearGradient(0, y, 0, y + barH);
-        if (sound === 'pink') {
+        if (sound === 'pink' || sound === 'fire') {
           grad.addColorStop(0, 'rgba(247, 163, 75, 0.95)');
           grad.addColorStop(1, 'rgba(247, 163, 75, 0.28)');
-        } else if (sound === 'rain') {
+        } else if (sound === 'rain' || sound === 'wind') {
           grad.addColorStop(0, 'rgba(73, 227, 164, 0.95)');
           grad.addColorStop(1, 'rgba(73, 227, 164, 0.25)');
         } else {

@@ -10,7 +10,7 @@ function getAudioContextCtor(): AudioContextCtor | null {
 
 /**
  * Procedural ambience: no audio files, everything is synthesised with Web Audio.
- * Rain = filtered noise layers, Pink noise = Kellet filter, chime = soft sine arpeggio.
+ * Rain / wind / ocean / fire = filtered noise layers, Pink noise = Kellet filter.
  */
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -100,6 +100,63 @@ class SoundEngine {
     if (!ctx || !this.master) return;
     if (this.current === 'rain') this.buildRain(ctx);
     else if (this.current === 'pink') this.buildPink(ctx);
+    else if (this.current === 'wind') this.buildNoiseBed(ctx, 0.035, 0.12, 900, 2600);
+    else if (this.current === 'ocean') this.buildNoiseBed(ctx, 0.045, 0.2, 350, 1500);
+    else if (this.current === 'fire') this.buildFire(ctx);
+  }
+
+  private buildNoiseBed(ctx: AudioContext, rate: number, depth: number, lowHz: number, highHz: number): void {
+    const length = Math.floor(ctx.sampleRate * 5);
+    const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buffer.getChannelData(ch);
+      let low = 0;
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1;
+        low += (white - low) * 0.035;
+        data[i] = low * 0.8 + white * 0.12;
+      }
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = highHz;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = lowHz;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.25;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = rate;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = depth;
+    src.connect(hp).connect(filter).connect(gain).connect(this.master!);
+    lfo.connect(lfoGain).connect(gain.gain);
+    src.start();
+    lfo.start();
+    this.sources.push(src, lfo);
+    this.nodes.push(hp, filter, gain, lfoGain);
+  }
+
+  private buildFire(ctx: AudioContext): void {
+    this.buildNoiseBed(ctx, 0.11, 0.07, 220, 2400);
+    const crackle = ctx.createOscillator();
+    crackle.type = 'triangle';
+    crackle.frequency.value = 37;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    const pulse = ctx.createOscillator();
+    pulse.frequency.value = 0.8;
+    const pulseGain = ctx.createGain();
+    pulseGain.gain.value = 0.035;
+    crackle.connect(gain).connect(this.master!);
+    pulse.connect(pulseGain).connect(gain.gain);
+    crackle.start();
+    pulse.start();
+    this.sources.push(crackle, pulse);
+    this.nodes.push(gain, pulseGain);
   }
 
   private buildRain(ctx: AudioContext): void {

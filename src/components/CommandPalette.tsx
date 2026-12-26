@@ -140,6 +140,14 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         icon: <Volume2 size={16} />,
         run: go(() => deckStore.setSound('pink')),
       },
+      ...(['fire', 'wind', 'ocean'] as const).map((sound) => ({
+        id: `sound-${sound}`,
+        group: 'Звук',
+        label: `${SOUND_META[sound].label}${doc.settings.sound === sound ? ' · выбрано' : ''}`,
+        hint: SOUND_META[sound].hint,
+        icon: <Volume2 size={16} />,
+        run: go(() => deckStore.setSound(sound)),
+      })),
 
       // sync & data
       { id: 'sync-open', group: 'Синхронизация', label: 'Подключить устройство…', hint: 'Код, ссылка, QR', keywords: 'sync код ссылка qr', icon: <Cloud size={16} />, run: go(() => ui.openSync()) },

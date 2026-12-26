@@ -6,7 +6,7 @@ export interface Stamped {
 }
 
 export type LinkStatus = 'queued' | 'active' | 'paused' | 'done';
-export type SoundId = 'silence' | 'rain' | 'pink';
+export type SoundId = 'silence' | 'rain' | 'pink' | 'fire' | 'wind' | 'ocean';
 export type TimerMode = 'focus' | 'break' | 'longBreak';
 export type Cadence = 'hourly' | 'daily' | 'weekly';
 export type WatchStatus = 'planned' | 'watching' | 'paused';
