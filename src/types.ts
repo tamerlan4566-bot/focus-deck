@@ -154,12 +154,70 @@ export interface TimerState {
   startedAt: number | null;
 }
 
+export type OverviewCardId =
+  | 'timer'
+  | 'clock'
+  | 'sound'
+  | 'plan'
+  | 'stats'
+  | 'external'
+  | 'recent-links'
+  | 'recent-finds';
+
+export interface OverviewCardLayout {
+  /** Width in columns of the 12-column overview grid. */
+  cols: number;
+  /** Logical rows spanned (timer uses 2 by default so clock + sound stack beside it). */
+  rows?: number;
+  /** Minimum card height in px, chosen by dragging the bottom resize handle. */
+  minH?: number;
+}
+
+export interface OverviewLayout {
+  order: OverviewCardId[];
+  cards: Partial<Record<OverviewCardId, OverviewCardLayout>>;
+}
+
+export interface BrowserHistoryEntry {
+  url: string;
+  title: string;
+  host: string;
+  visitedAt: number;
+}
+
+/** Local (never synced) built-in browser session: restored after a restart. */
+export interface BrowserState {
+  open: boolean;
+  /** True while the start page (recents) is shown instead of a loaded page; Back still returns to the last page. */
+  home: boolean;
+  /** URL the embedded view is asked to load; null shows the start page with recents. */
+  target: string | null;
+  /** Incremented for every explicit (re)load so the view can remount when needed. */
+  navSeq: number;
+  /** Last known real page URL (updated by in-site navigation as well). */
+  url: string | null;
+  title: string;
+  /** Navigation stack of the built-in browser (used for web back/forward and restored on launch). */
+  stack: string[];
+  index: number;
+  /**
+   * False right after an explicit load (address bar, Back/Forward, reload) until the view reports its
+   * first real location: the first self-reported URL replaces the requested one (server redirects),
+   * anything after that is a regular in-site navigation that gets pushed onto the stack.
+   */
+  landed: boolean;
+}
+
 export interface RuntimeState {
   deviceId: string;
   timer: TimerState;
   activePlanId: string | null;
   activeLinkId?: string | null;
   embeddedAppId?: string | null;
+  overviewLayout?: OverviewLayout;
+  editLocked?: boolean;
+  browser?: BrowserState;
+  browserHistory?: BrowserHistoryEntry[];
 }
 
 export interface TrayState {

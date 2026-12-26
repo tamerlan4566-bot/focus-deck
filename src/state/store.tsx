@@ -1,9 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import {
   type AppInfo,
+  type BrowserHistoryEntry,
+  type BrowserState,
   type Cadence,
   type DesktopCommand,
   type ExternalAppItem,
+  type OverviewCardId,
+  type OverviewLayout,
   type FindItem,
   type LinkItem,
   type LinkStatus,
@@ -28,6 +32,24 @@ import { HLC, mergeDocs } from '../lib/crdt';
 import { formatCode, generateWorkspaceCode, isValidCode, normalizeCode } from '../lib/crypto';
 import { domainOf, isValidHttpUrl, normalizeAppUrl, normalizeUrl, titleFromUrl } from '../lib/domain';
 import { randomHex, uid } from '../lib/id';
+import {
+  defaultOverviewLayout,
+  moveOverviewCard,
+  resizeOverviewCard,
+  resetOverviewCard,
+  sanitizeOverviewLayout,
+  shiftOverviewCard,
+} from '../lib/layout';
+import {
+  createBrowserState,
+  prepareBrowserUrl,
+  pushBrowserVisit,
+  removeBrowserVisit,
+  sanitizeBrowserHistory,
+  sanitizeBrowserState,
+  stepBrowserStack,
+  syncBrowserStack,
+} from '../lib/browser';
 import { createBlankDoc, createSeedDoc, DEFAULT_APP_ID, DEFAULT_SETTINGS, upgradeDoc } from '../lib/seed';
 import type { ParsedBookmark } from '../lib/bookmarks';
 import { SYNC_BROKER, SyncEngine, type EngineStatus } from '../lib/sync';
@@ -57,6 +79,11 @@ export interface DeckSnapshot {
   timer: TimerState;
   activePlanId: string | null;
   embeddedAppId: string | null;
+  /** Edit lock: when true, card drag/resize and content edits are blocked. Local to the device. */
+  editLocked: boolean;
+  overviewLayout: OverviewLayout;
+  browser: BrowserState;
+  browserHistory: BrowserHistoryEntry[];
   now: number;
   toasts: ToastMessage[];
   checkingWatchIds: string[];
@@ -199,6 +226,10 @@ class DeckStore {
       timer: defaultTimer(),
       activePlanId: null,
       embeddedAppId: null,
+      editLocked: false,
+      overviewLayout: defaultOverviewLayout(),
+      browser: createBrowserState(),
+      browserHistory: [],
       now: Date.now(),
       toasts: [],
       checkingWatchIds: [],
@@ -299,6 +330,10 @@ class DeckStore {
         timer,
         activePlanId,
         embeddedAppId,
+        editLocked: runtime?.editLocked === true,
+        overviewLayout: sanitizeOverviewLayout(runtime?.overviewLayout),
+        browser: sanitizeBrowserState(runtime?.browser),
+        browserHistory: sanitizeBrowserHistory(runtime?.browserHistory),
         now: Date.now(),
         awaitingSeed,
         pairSuggestion,
@@ -379,6 +414,10 @@ class DeckStore {
       activePlanId: this.snapshot.activePlanId,
       activeLinkId: null,
       embeddedAppId: this.snapshot.embeddedAppId,
+      overviewLayout: this.snapshot.overviewLayout,
+      editLocked: this.snapshot.editLocked,
+      browser: this.snapshot.browser,
+      browserHistory: this.snapshot.browserHistory,
     };
   }
 
@@ -792,6 +831,7 @@ class DeckStore {
     progress?: number;
     topic?: string;
   }): string | null {
+    if (!this.editable()) return null;
     const url = normalizeUrl(input.url);
     if (!isValidHttpUrl(url)) {
       this.toast('Нужна корректная ссылка: https://…', 'warn');
@@ -847,12 +887,13 @@ class DeckStore {
     id: string,
     patch: Partial<Pick<LinkItem, 'url' | 'title' | 'status' | 'tags' | 'notes' | 'progress' | 'topic'>>,
     options: { toast?: string } = {},
-  ): void {
+  ): boolean {
+    if (!this.editable()) return false;
     const current = this.snapshot.doc.links[id];
-    if (!isAlive(current)) return;
+    if (!isAlive(current)) return false;
     if (patch.url !== undefined && !isValidHttpUrl(patch.url)) {
       this.toast('Нужна корректная ссылка: https://…', 'warn');
-      return;
+      return false;
     }
     this.mutate((draft) => {
       const link = draft.links[id];
@@ -877,9 +918,11 @@ class DeckStore {
       return true;
     });
     if (options.toast) this.toast(options.toast, 'success');
+    return true;
   }
 
   deleteLink(id: string): void {
+    if (!this.editable()) return;
     const link = this.snapshot.doc.links[id];
     if (!isAlive(link)) return;
     this.mutate(
@@ -915,6 +958,7 @@ class DeckStore {
 
   /** Adds a connected app (or returns the existing one with the same name or URL). */
   addApp(input: { name: string; url: string }): string | null {
+    if (!this.editable()) return null;
     const name = input.name.trim().slice(0, 60);
     const url = normalizeAppUrl(input.url);
     if (!name) {
@@ -948,6 +992,7 @@ class DeckStore {
   }
 
   updateApp(id: string, patch: { name?: string; url?: string }): boolean {
+    if (!this.editable()) return false;
     const current = this.snapshot.doc.apps[id];
     if (!isAlive(current)) return false;
     const candidate: Record<string, unknown> = {};
@@ -986,6 +1031,7 @@ class DeckStore {
   }
 
   removeApp(id: string): void {
+    if (!this.editable()) return;
     const app = this.snapshot.doc.apps[id];
     if (!isAlive(app)) return;
     this.mutate(
@@ -1027,6 +1073,286 @@ class DeckStore {
     this.scheduleRuntimePersist();
   }
 
+  // ------------------------------------------------------- edit lock & layout
+
+  /** Content edits are refused while the edit lock is closed. */
+  private editable(): boolean {
+    if (!this.snapshot.editLocked) return true;
+    this.toast('Замок правки закрыт — откройте его в верхней панели, чтобы изменять', 'warn');
+    return false;
+  }
+
+  toggleEditLock(): void {
+    this.setEditLocked(!this.snapshot.editLocked);
+  }
+
+  setEditLocked(locked: boolean): void {
+    if (this.snapshot.editLocked === locked) return;
+    this.snapshot = { ...this.snapshot, editLocked: locked };
+    this.emit();
+    this.scheduleRuntimePersist();
+    this.toast(
+      locked
+        ? 'Замок правки закрыт: карточки и данные защищены от случайных изменений'
+        : 'Замок правки открыт: можно двигать карточки, менять размер и редактировать',
+      locked ? 'success' : 'info',
+    );
+  }
+
+  private commitOverviewLayout(next: OverviewLayout): void {
+    if (JSON.stringify(next) === JSON.stringify(this.snapshot.overviewLayout)) return;
+    this.snapshot = { ...this.snapshot, overviewLayout: next };
+    this.emit();
+    this.scheduleRuntimePersist();
+  }
+
+  /** Changes a card's width (columns) and/or minimum height. Blocked while the edit lock is closed. */
+  resizeOverviewCard(id: OverviewCardId, patch: { cols?: number; minH?: number }): void {
+    if (this.snapshot.editLocked) return;
+    this.commitOverviewLayout(resizeOverviewCard(this.snapshot.overviewLayout, id, patch));
+  }
+
+  /** Moves a card into the slot of `targetId` (null → to the end). Blocked while the edit lock is closed. */
+  moveOverviewCard(id: OverviewCardId, targetId: OverviewCardId | null): void {
+    if (this.snapshot.editLocked) return;
+    this.commitOverviewLayout(moveOverviewCard(this.snapshot.overviewLayout, id, targetId));
+  }
+
+  /** Keyboard reorder: swaps a card with its neighbour. Blocked while the edit lock is closed. */
+  shiftOverviewCard(id: OverviewCardId, delta: -1 | 1): void {
+    if (this.snapshot.editLocked) return;
+    this.commitOverviewLayout(shiftOverviewCard(this.snapshot.overviewLayout, id, delta));
+  }
+
+  resetOverviewCard(id: OverviewCardId): void {
+    if (!this.editable()) return;
+    this.commitOverviewLayout(resetOverviewCard(this.snapshot.overviewLayout, id));
+  }
+
+  resetOverviewLayout(): void {
+    if (!this.editable()) return;
+    this.commitOverviewLayout(defaultOverviewLayout());
+    this.toast('Раскладка карточек сброшена', 'info');
+  }
+
+  // ------------------------------------------------------------ built-in browser
+
+  /** Opens the built-in browser window; with a URL it also navigates there. */
+  openBrowser(rawUrl?: string | null): boolean {
+    if (rawUrl) return this.navigateBrowser(rawUrl);
+    const current = this.snapshot.browser;
+    const next: BrowserState = { ...current, open: true };
+    // Resume the last page if the view lost its load target (e.g. restored from runtime).
+    if (next.url && !next.target) {
+      next.target = next.url;
+      next.navSeq = current.navSeq + 1;
+      next.landed = false;
+    }
+    this.snapshot = { ...this.snapshot, browser: next };
+    this.emit();
+    this.scheduleRuntimePersist();
+    return true;
+  }
+
+  closeBrowser(): void {
+    if (!this.snapshot.browser.open) return;
+    this.snapshot = { ...this.snapshot, browser: { ...this.snapshot.browser, open: false } };
+    this.emit();
+    this.scheduleRuntimePersist();
+  }
+
+  /** Shows the browser start page (recents) while keeping the navigation stack for Back/Forward. */
+  goBrowserHome(): void {
+    const current = this.snapshot.browser;
+    if (!current.open && !current.target && current.url === null) return;
+    this.snapshot = {
+      ...this.snapshot,
+      browser: { ...current, open: true, home: current.stack.length > 0, target: null, url: null, title: '', landed: true },
+    };
+    this.emit();
+    this.scheduleRuntimePersist();
+  }
+
+  /**
+   * Address-bar navigation: validates the URL, asks the view to load it and records the page
+   * in the local history (device-only, never synced).
+   */
+  navigateBrowser(rawUrl: string): boolean {
+    const prepared = prepareBrowserUrl(rawUrl);
+    if (!prepared.ok) {
+      this.toast(prepared.error, 'warn');
+      return false;
+    }
+    const url = prepared.url;
+    const current = this.snapshot.browser;
+    const stacked = syncBrowserStack({ stack: current.stack, index: current.index }, url);
+    const title = titleFromUrl(url);
+    const history = pushBrowserVisit(this.snapshot.browserHistory, url, title);
+    this.snapshot = {
+      ...this.snapshot,
+      browser: {
+        ...current,
+        open: true,
+        target: url,
+        navSeq: current.navSeq + 1,
+        url,
+        title,
+        stack: stacked.stack,
+        index: stacked.index,
+        landed: false,
+        home: false,
+      },
+      browserHistory: history,
+    };
+    this.emit();
+    this.scheduleRuntimePersist();
+    return true;
+  }
+
+  /**
+   * Called by the browser view when the embedded page navigates by itself (link click, redirect,
+   * in-page navigation, webview back/forward). Never touches `target`, so the view is not reloaded.
+   */
+  syncBrowserLocation(url: string, title?: string): void {
+    if (!isValidHttpUrl(url)) return;
+    const current = this.snapshot.browser;
+    // The first location reported for an explicit load replaces the requested URL when they differ
+    // (server redirect), so "back" never bounces through the redirect again. Every later self-reported
+    // navigation (link click, in-page jump) is pushed onto the stack as usual.
+    const stackBase = { stack: current.stack, index: current.index };
+    const firstLoad =
+      !current.landed &&
+      !!current.target &&
+      current.index >= 0 &&
+      current.stack[current.index] === current.target &&
+      current.target !== url;
+    if (firstLoad) {
+      const replaced = [...current.stack];
+      replaced[current.index] = url;
+      stackBase.stack = replaced;
+    }
+    const stacked = syncBrowserStack(stackBase, url);
+    const cleanTitle = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+    const nextTitle = cleanTitle || (current.url === url ? current.title : titleFromUrl(url));
+    const stackChanged =
+      stacked.index !== current.index ||
+      stacked.stack.length !== current.stack.length ||
+      stacked.stack[stacked.index] !== current.stack[current.index];
+    let changed = false;
+    if (current.url !== url || current.title !== nextTitle || stackChanged || !current.landed) {
+      this.snapshot = {
+        ...this.snapshot,
+        browser: { ...current, url, title: nextTitle, stack: stacked.stack, index: stacked.index, landed: true, home: false },
+      };
+      changed = true;
+    }
+    // A redirected address never became a real page: drop it from recents unless it is still on the stack.
+    if (firstLoad && current.target && !stacked.stack.includes(current.target)) {
+      const cleaned = removeBrowserVisit(this.snapshot.browserHistory, current.target);
+      if (cleaned.length !== this.snapshot.browserHistory.length) {
+        this.snapshot = { ...this.snapshot, browserHistory: cleaned };
+        changed = true;
+      }
+    }
+    if (this.recordBrowserVisitInternal(url, cleanTitle)) changed = true;
+    if (changed) {
+      this.emit();
+      this.scheduleRuntimePersist();
+    }
+  }
+
+  /**
+   * Records a visited page in the local browser history: newest first, deduplicated by URL.
+   * Returns true when the stored history actually changed.
+   */
+  private recordBrowserVisitInternal(url: string, title?: string): boolean {
+    if (!isValidHttpUrl(url)) return false;
+    const history = this.snapshot.browserHistory;
+    const top = history[0];
+    const clean = typeof title === 'string' && title.trim() ? title.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+    if (top && top.url === url) {
+      if (!clean || clean === top.title) return false;
+      this.snapshot = {
+        ...this.snapshot,
+        browserHistory: history.map((entry, index) => (index === 0 ? { ...entry, title: clean } : entry)),
+      };
+      return true;
+    }
+    const entryTitle = clean || titleFromUrl(url);
+    this.snapshot = { ...this.snapshot, browserHistory: pushBrowserVisit(history, url, entryTitle) };
+    return true;
+  }
+
+  removeBrowserHistory(url: string): void {
+    const next = removeBrowserVisit(this.snapshot.browserHistory, url);
+    if (next.length === this.snapshot.browserHistory.length) return;
+    this.snapshot = { ...this.snapshot, browserHistory: next };
+    this.emit();
+    this.scheduleRuntimePersist();
+  }
+
+  clearBrowserHistory(): void {
+    if (this.snapshot.browserHistory.length === 0) return;
+    this.snapshot = { ...this.snapshot, browserHistory: [] };
+    this.emit();
+    this.scheduleRuntimePersist();
+    this.toast('История браузера очищена', 'info');
+  }
+
+  /** Steps through the browser's own navigation stack (used for Back/Forward on desktop and web alike). */
+  stepBrowserHistory(delta: -1 | 1): boolean {
+    const current = this.snapshot.browser;
+    // From the start page, Back returns to the last visited page; there is nothing ahead of it.
+    if (current.home) {
+      if (delta > 0 || current.stack.length === 0) return false;
+      const index = Math.min(current.stack.length - 1, Math.max(0, current.index));
+      const url = current.stack[index];
+      if (!url) return false;
+      const existing = this.snapshot.browserHistory.find((entry) => entry.url === url);
+      const title = existing?.title || titleFromUrl(url);
+      this.snapshot = {
+        ...this.snapshot,
+        browser: { ...current, home: false, target: url, navSeq: current.navSeq + 1, url, title, index, landed: false },
+        browserHistory: pushBrowserVisit(this.snapshot.browserHistory, url, title),
+      };
+      this.emit();
+      this.scheduleRuntimePersist();
+      return true;
+    }
+    const stepped = stepBrowserStack({ stack: current.stack, index: current.index }, delta);
+    if (!stepped) return false;
+    const existing = this.snapshot.browserHistory.find((entry) => entry.url === stepped.url);
+    const title = existing?.title || titleFromUrl(stepped.url);
+    const history = pushBrowserVisit(this.snapshot.browserHistory, stepped.url, title);
+    this.snapshot = {
+      ...this.snapshot,
+      browser: {
+        ...current,
+        target: stepped.url,
+        navSeq: current.navSeq + 1,
+        url: stepped.url,
+        title,
+        stack: stepped.stack,
+        index: stepped.index,
+        landed: false,
+      },
+      browserHistory: history,
+    };
+    this.emit();
+    this.scheduleRuntimePersist();
+    return true;
+  }
+
+  /** Force-remounts the embedded view at the current URL (web reload, and fallback after a load error). */
+  reloadBrowser(): void {
+    const current = this.snapshot.browser;
+    const url = current.url || current.target;
+    if (!url) return;
+    this.snapshot = { ...this.snapshot, browser: { ...current, home: false, target: url, url, navSeq: current.navSeq + 1, landed: false } };
+    this.emit();
+    this.scheduleRuntimePersist();
+  }
+
   /** Desktop tray/hotkey commands. */
   handleDesktopCommand(command: DesktopCommand): void {
     if (command === 'timer-toggle') this.toggleTimer();
@@ -1041,6 +1367,7 @@ class DeckStore {
   /** Bulk-adds links imported from a browser bookmarks file, skipping duplicates. */
   importBookmarks(items: ParsedBookmark[]): { added: number; skipped: number } {
     if (!this.snapshot.ready || items.length === 0) return { added: 0, skipped: 0 };
+    if (!this.editable()) return { added: 0, skipped: 0 };
     const seen = new Set<string>();
     for (const link of Object.values(this.snapshot.doc.links)) {
       if (isAlive(link)) seen.add(link.url);
@@ -1107,6 +1434,7 @@ class DeckStore {
     input: { url: string; title?: string; comment: string; tags: string[]; related: string[]; topic: string },
     id?: string,
   ): string | null {
+    if (!this.editable()) return null;
     const url = normalizeUrl(input.url);
     if (!isValidHttpUrl(url)) {
       this.toast('Нужна корректная ссылка: https://…', 'warn');
@@ -1175,6 +1503,7 @@ class DeckStore {
   }
 
   deleteFind(id: string): void {
+    if (!this.editable()) return;
     const find = this.snapshot.doc.finds[id];
     if (!isAlive(find)) return;
     this.mutate(
@@ -1196,6 +1525,7 @@ class DeckStore {
   // --------------------------------------------------------------------- plan
 
   savePlanItem(input: { title: string; pomodoros: number; linkId?: string | null }, id?: string): string | null {
+    if (!this.editable()) return null;
     const title = input.title.trim();
     if (!title) {
       this.toast('Назовите задачу', 'warn');
@@ -1253,6 +1583,7 @@ class DeckStore {
   }
 
   togglePlanDone(id: string): void {
+    if (!this.editable()) return;
     let markedDone = false;
     let nextActive = this.snapshot.activePlanId;
     this.mutate((draft) => {
@@ -1272,6 +1603,7 @@ class DeckStore {
   }
 
   deletePlanItem(id: string): void {
+    if (!this.editable()) return;
     let nextActive = this.snapshot.activePlanId;
     this.mutate((draft) => {
       const item = draft.plan[id];
@@ -1293,6 +1625,7 @@ class DeckStore {
     input: { url: string; title?: string; cadence: Cadence; status: WatchStatus; note: string },
     id?: string,
   ): string | null {
+    if (!this.editable()) return null;
     const url = normalizeUrl(input.url);
     if (!isValidHttpUrl(url)) {
       this.toast('Нужна корректная ссылка: https://…', 'warn');
@@ -1353,6 +1686,7 @@ class DeckStore {
   }
 
   setWatchStatus(id: string, status: WatchStatus): void {
+    if (!this.editable()) return;
     this.mutate((draft) => {
       const w = draft.watches[id];
       if (!isAlive(w)) return;
@@ -1361,6 +1695,7 @@ class DeckStore {
   }
 
   deleteWatch(id: string): void {
+    if (!this.editable()) return;
     this.mutate(
       (draft) => {
         const w = draft.watches[id];
@@ -1485,6 +1820,7 @@ class DeckStore {
   }
 
   importBackup(text: string): boolean {
+    if (!this.editable()) return false;
     try {
       const parsed = parseBackup(text);
       this.hlc.observeDoc(parsed.doc);

@@ -3,7 +3,9 @@ import {
   ArrowUpRight,
   Download,
   ExternalLink,
+  Globe,
   Link2,
+  Lock,
   Pencil,
   Plus,
   Search,
@@ -31,8 +33,11 @@ const DEFAULT_FORM = {
   notes: '',
 };
 
+const LOCK_HINT = 'Замок правки закрыт — откройте его в верхней панели, чтобы изменять';
+
 export function LinksPage() {
   const snap = useDeck();
+  const locked = snap.editLocked;
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | LinkStatus>('all');
   const [topicFilter, setTopicFilter] = useState('all');
@@ -134,7 +139,7 @@ export function LinksPage() {
     }
     const tags = form.tags.split(',').map((t) => t.trim()).filter(Boolean);
     if (editingId) {
-      deckStore.updateLink(
+      const saved = deckStore.updateLink(
         editingId,
         {
           url,
@@ -147,7 +152,8 @@ export function LinksPage() {
         },
         { toast: 'Ссылка обновлена' },
       );
-      setModalOpen(false);
+      // A closed edit lock (or a rejected URL) keeps the form open so nothing is lost.
+      if (saved) setModalOpen(false);
     } else {
       const id = deckStore.addLink({
         url,
@@ -221,16 +227,16 @@ export function LinksPage() {
               type="button"
               className="btn btn-ghost bookmark-import-btn"
               onClick={() => bookmarkInputRef.current?.click()}
-              disabled={importing}
-              title="Импортировать закладки из HTML-файла (Chrome, Edge, Яндекс Браузер, Firefox, Safari)"
+              disabled={importing || locked}
+              title={locked ? LOCK_HINT : 'Импортировать закладки из HTML-файла (Chrome, Edge, Яндекс Браузер, Firefox, Safari)'}
             >
               <Upload size={15} /> {importing ? 'Читаем…' : 'Импорт закладок'}
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => void deckStore.exportCsv()} title="Экспортировать ссылки в CSV">
               <Download size={15} /> CSV
             </button>
-            <button type="button" className="btn btn-primary" onClick={openNew}>
-              <Plus size={17} /> Добавить ссылку
+            <button type="button" className="btn btn-primary" onClick={openNew} disabled={locked} title={locked ? LOCK_HINT : undefined}>
+              {locked ? <Lock size={16} /> : <Plus size={17} />} Добавить ссылку
             </button>
           </div>
         </div>
@@ -282,7 +288,7 @@ export function LinksPage() {
             text={all.length === 0 ? 'Добавьте первую ссылку: статус, теги и заметки помогут вернуться к ней в нужный момент.' : 'Попробуйте изменить запрос или сбросить фильтры.'}
             action={
               all.length === 0 ? (
-                <button type="button" className="btn btn-primary" onClick={openNew}><Plus size={16} /> Добавить ссылку</button>
+                <button type="button" className="btn btn-primary" onClick={openNew} disabled={locked} title={locked ? LOCK_HINT : undefined}><Plus size={16} /> Добавить ссылку</button>
               ) : (
                 <button type="button" className="btn btn-ghost" onClick={resetFilters}>Сбросить фильтры</button>
               )
@@ -332,6 +338,8 @@ export function LinksPage() {
                     value={link.status}
                     onChange={(e) => deckStore.updateLink(link.id, { status: e.target.value as LinkStatus })}
                     aria-label={`Статус ссылки «${link.title}»`}
+                    disabled={locked}
+                    title={locked ? LOCK_HINT : undefined}
                   >
                     {LINK_STATUS_ORDER.map((s) => (
                       <option key={s} value={s}>{LINK_STATUS_META[s].label}</option>
@@ -340,16 +348,25 @@ export function LinksPage() {
                 </div>
               </div>
               <div className="link-actions">
-                <button type="button" className="icon-btn" onClick={() => deckStore.openLink(link.id)} title="Открыть ссылку" aria-label="Открыть ссылку">
+                <button type="button" className="icon-btn" onClick={() => deckStore.openLink(link.id)} title="Открыть ссылку в системном браузере" aria-label="Открыть ссылку">
                   <ExternalLink size={16} />
                 </button>
-                <button type="button" className="icon-btn icon-btn-amber" onClick={() => openFindFromLink(link)} title="Сохранить как находку" aria-label="Сохранить как находку">
+                <button
+                  type="button"
+                  className="icon-btn link-browser-btn"
+                  onClick={() => deckStore.openBrowser(link.url)}
+                  title="Открыть во встроенном браузере"
+                  aria-label={`Открыть «${link.title}» во встроенном браузере`}
+                >
+                  <Globe size={16} />
+                </button>
+                <button type="button" className="icon-btn icon-btn-amber link-find-btn" onClick={() => openFindFromLink(link)} disabled={locked} title={locked ? LOCK_HINT : 'Сохранить как находку'} aria-label="Сохранить как находку">
                   <Sparkles size={16} />
                 </button>
-                <button type="button" className="icon-btn" onClick={() => openEdit(link)} title="Редактировать" aria-label="Редактировать ссылку">
+                <button type="button" className="icon-btn link-edit-btn" onClick={() => openEdit(link)} disabled={locked} title={locked ? LOCK_HINT : 'Редактировать'} aria-label="Редактировать ссылку">
                   <Pencil size={16} />
                 </button>
-                <button type="button" className="icon-btn icon-btn-danger" onClick={() => setToDelete(link)} title="Удалить" aria-label="Удалить ссылку">
+                <button type="button" className="icon-btn icon-btn-danger link-delete-btn" onClick={() => setToDelete(link)} disabled={locked} title={locked ? LOCK_HINT : 'Удалить'} aria-label="Удалить ссылку">
                   <Trash2 size={16} />
                 </button>
               </div>

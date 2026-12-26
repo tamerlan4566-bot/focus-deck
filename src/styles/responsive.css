@@ -3,11 +3,6 @@
    ========================================================================== */
 
 @media (max-width: 1320px) {
-  .ov-timer { grid-column: span 12; grid-row: auto; }
-  .ov-clock, .ov-sound { grid-column: span 6; }
-  .ov-plan, .ov-stats { grid-column: span 6; }
-  .ov-external { grid-column: span 12; }
-  .ov-recent-links, .ov-recent-finds { grid-column: span 12; }
   .radar-grid { grid-template-columns: minmax(0, 1fr) 310px; }
 }
 
@@ -26,11 +21,9 @@
 
 @media (max-width: 1020px) {
   .app-sidebar-desktop { display: none; }
-  .platform-desktop .topbar { padding-right: 152px; }
-  .topbar { padding: 0 18px; gap: 10px; }
   .topbar-menu { display: inline-flex; }
   .topbar-date { display: none; }
-  .topbar-left { flex: 0 0 auto; }
+  .topbar-left { flex: 0 0 auto; overflow: visible; }
   .topbar-clock { margin-right: auto; }
   .topbar-right { flex: 0 0 auto; }
 
@@ -121,7 +114,6 @@
 
 @media (max-width: 820px) {
   .overview-grid { gap: 12px; }
-  .ov-clock, .ov-sound, .ov-plan, .ov-stats { grid-column: span 12; }
   .timer-body {
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
@@ -148,8 +140,6 @@
 
 @media (max-width: 680px) {
   body { font-size: 14px; }
-  .topbar { height: 58px; padding: 0 12px; gap: 8px; }
-  .platform-desktop .topbar { padding-right: 146px; }
   .topbar-clock {
     border: 0;
     background: transparent;
@@ -158,11 +148,16 @@
   }
   .topbar-local { font-size: 13px; }
   .topbar-utc { font-size: 10px; gap: 4px; }
+  .topbar-right { gap: 6px; }
   .sync-pill { height: 34px; padding: 0 9px; }
   .sync-pill-label { display: none; }
   .sync-pill-dot { display: none; }
-  .quiet-toggle { height: 34px; padding: 0 5px 0 9px; gap: 5px; }
+  .quiet-toggle { height: 34px; padding: 0 9px; gap: 5px; }
   .quiet-toggle > span:not(.quiet-state) { display: none; }
+  .quiet-toggle .quiet-state { display: none; }
+  .topbar-browser { height: 34px; padding: 0 9px; }
+  .edit-lock { height: 34px; padding: 0 4px 0 8px; gap: 4px; }
+  .edit-lock-state { height: 22px; padding: 0 6px; font-size: 9.5px; }
   .app-content { padding: 16px 12px 96px; }
   .pair-banner { margin: 10px 12px 0; }
   .page-heading { margin-bottom: 14px; }

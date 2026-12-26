@@ -7,8 +7,13 @@ import {
   CornerDownLeft,
   Download,
   FileJson,
+  Globe,
+  History,
+  Home,
   LayoutDashboard,
   Link2,
+  Lock,
+  LockOpen,
   MonitorUp,
   Moon,
   Pause,
@@ -54,7 +59,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     if (!open) return;
     setQuery('');
     setSelected(0);
-    const timer = setTimeout(() => inputRef.current?.focus(), 20);
+    // Focus synchronously after mount so fast typists never lose the first characters.
+    inputRef.current?.focus();
+    const timer = setTimeout(() => inputRef.current?.focus(), 60);
     return () => clearTimeout(timer);
   }, [open]);
 
@@ -101,6 +108,15 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         run: go(() => deckStore.toggleQuiet()),
       },
       {
+        id: 'edit-lock',
+        group: 'Режим',
+        label: snap.editLocked ? 'Открыть замок правки' : 'Закрыть замок правки',
+        hint: snap.editLocked ? 'сейчас закрыт · изменения заблокированы' : 'сейчас открыт · карточки можно двигать и менять',
+        keywords: 'lock замок блокировка защита редактирование',
+        icon: snap.editLocked ? <LockOpen size={16} /> : <Lock size={16} />,
+        run: go(() => deckStore.toggleEditLock()),
+      },
+      {
         id: 'sound-silence',
         group: 'Звук',
         label: `Тишина${doc.settings.sound === 'silence' ? ' · выбрано' : ''}`,
@@ -138,7 +154,49 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       { id: 'export-backup', group: 'Данные', label: 'Экспортировать резервную копию', hint: 'JSON', keywords: 'backup export json', icon: <FileJson size={16} />, run: go(() => void deckStore.exportBackup()) },
       { id: 'export-csv', group: 'Данные', label: 'Экспортировать ссылки в CSV', keywords: 'csv таблица', icon: <Download size={16} />, run: go(() => void deckStore.exportCsv()) },
       { id: 'go-add-link', group: 'Данные', label: 'Перейти к добавлению ссылки', keywords: 'new link', icon: <Plus size={16} />, run: go(() => ui.navigate('links')) },
+
+      // built-in browser
+      {
+        id: 'browser-open',
+        group: 'Браузер',
+        label: 'Открыть встроенный браузер',
+        hint: snap.browser.open ? 'окно уже открыто' : 'адресная строка, навигация и история',
+        keywords: 'browser браузер интернет web окно',
+        icon: <Globe size={16} />,
+        run: go(() => {
+          deckStore.openBrowser();
+          ui.navigate('overview');
+        }),
+      },
+      {
+        id: 'browser-home',
+        group: 'Браузер',
+        label: 'Браузер: стартовая страница с недавними',
+        hint: `${snap.browserHistory.length} в истории`,
+        keywords: 'browser home стартовая история недавние',
+        icon: <Home size={16} />,
+        run: go(() => {
+          deckStore.openBrowser();
+          deckStore.goBrowserHome();
+        }),
+      },
     ];
+
+    // built-in browser history (only shown while searching)
+    for (const entry of snap.browserHistory.slice(0, 12)) {
+      items.push({
+        id: `browser-history-${entry.url}`,
+        group: 'История браузера',
+        label: entry.title,
+        hint: entry.host,
+        keywords: `browser браузер история ${entry.url}`,
+        icon: <History size={16} />,
+        run: go(() => {
+          deckStore.openBrowser(entry.url);
+          ui.navigate('overview');
+        }),
+      });
+    }
 
     // connected apps
     const apps = Object.values(doc.apps || {})
@@ -154,6 +212,18 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         icon: <MonitorUp size={16} />,
         run: go(() => {
           deckStore.openEmbeddedApp(app.id);
+          ui.navigate('overview');
+        }),
+      });
+      items.push({
+        id: `app-browser-${app.id}`,
+        group: 'Приложения',
+        label: `Открыть «${app.name}» во встроенном браузере`,
+        hint: app.url,
+        keywords: `app приложение браузер browser ${app.url}`,
+        icon: <Globe size={16} />,
+        run: go(() => {
+          deckStore.openBrowser(app.url);
           ui.navigate('overview');
         }),
       });
@@ -190,13 +260,13 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     }
 
     return items;
-  }, [snap.doc, snap.timer.running, snap.timer.mode, snap.embeddedAppId, ui, onClose]);
+  }, [snap.doc, snap.timer.running, snap.timer.mode, snap.embeddedAppId, snap.editLocked, snap.browser.open, snap.browserHistory, ui, onClose]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) {
-      // Keep the palette compact: no link list until the user types something.
-      return commands.filter((c) => c.group !== 'Открыть ссылку').slice(0, 24);
+      // Keep the palette compact: no link or history lists until the user types something.
+      return commands.filter((c) => c.group !== 'Открыть ссылку' && c.group !== 'История браузера').slice(0, 32);
     }
     const words = q.split(/\s+/).filter(Boolean);
     const scored: Array<{ item: CommandItem; score: number }> = [];

@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Globe,
   Lock,
   MonitorSmartphone,
   MonitorUp,
@@ -270,6 +271,15 @@ export function ExternalAppCard() {
                             )}
                           </span>
                         </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn icon-btn-sm app-chip-browser"
+                        onClick={() => deckStore.openBrowser(app.url)}
+                        title="Открыть во встроенном браузере (адресная строка и история)"
+                        aria-label={`Открыть ${app.name} во встроенном браузере`}
+                      >
+                        <Globe size={13} />
                       </button>
                       <button
                         type="button"

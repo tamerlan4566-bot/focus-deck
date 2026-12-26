@@ -4,8 +4,11 @@ import {
   CheckCircle2,
   Cloud,
   CloudOff,
+  Globe,
   LayoutDashboard,
   Link2,
+  Lock,
+  LockOpen,
   Moon,
   Radar,
   RefreshCw,
@@ -27,6 +30,7 @@ import { AnalyticsPage } from './pages/AnalyticsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SyncModal } from './components/SyncModal';
 import { CommandPalette } from './components/CommandPalette';
+import { BrowserWindow } from './components/BrowserWindow';
 import { LogoMark, cn } from './components/ui';
 import { formatClock } from './lib/time';
 
@@ -110,10 +114,13 @@ function Topbar({
 }) {
   const snap = useDeck();
   const quiet = snap.doc.settings.quiet;
+  const locked = snap.editLocked;
+  const browserOpen = snap.browser.open;
   const local = formatClock(snap.now);
   const utc = formatClock(snap.now, 'UTC');
   return (
     <header className="topbar">
+      <div className="topbar-inner">
       <div className="topbar-left">
         {onToggleSidebar && (
           <button type="button" className="icon-btn topbar-menu" onClick={onToggleSidebar} aria-label="Открыть меню">
@@ -146,6 +153,34 @@ function Topbar({
           <span className="topbar-cmd-label">Команды</span>
           <kbd>Ctrl K</kbd>
         </button>
+        <button
+          type="button"
+          className={cn('topbar-browser', browserOpen && 'is-on')}
+          onClick={() => (browserOpen ? deckStore.closeBrowser() : deckStore.openBrowser())}
+          aria-pressed={browserOpen}
+          title={browserOpen ? 'Закрыть встроенный браузер' : 'Открыть встроенный браузер: адресная строка, навигация и история'}
+          aria-label={browserOpen ? 'Закрыть встроенный браузер' : 'Открыть встроенный браузер'}
+        >
+          <Globe size={15} />
+          <span className="topbar-browser-label">Браузер</span>
+        </button>
+        <button
+          type="button"
+          className={cn('edit-lock', locked ? 'is-locked' : 'is-open')}
+          onClick={() => deckStore.toggleEditLock()}
+          aria-pressed={locked}
+          data-edit-lock={locked ? 'locked' : 'open'}
+          title={
+            locked
+              ? 'Замок правки закрыт: карточки и данные защищены от случайных изменений. Нажмите, чтобы разблокировать'
+              : 'Замок правки открыт: нажмите, чтобы защитить карточки и данные от случайных перемещений, изменения размера и правок'
+          }
+          aria-label={locked ? 'Замок правки закрыт — разблокировать редактирование' : 'Замок правки открыт — заблокировать редактирование'}
+        >
+          {locked ? <Lock size={15} /> : <LockOpen size={15} />}
+          <span className="edit-lock-label">Замок правки</span>
+          <span className="edit-lock-state">{locked ? 'закрыт' : 'открыт'}</span>
+        </button>
         <SyncPill onClick={onOpenSync} />
         <button
           type="button"
@@ -155,9 +190,10 @@ function Topbar({
           title={quiet ? 'Выключить тихий режим' : 'Включить тихий режим: без звука, уведомлений и счётчиков'}
         >
           {quiet ? <Moon size={15} /> : <Sun size={15} />}
-          <span>{quiet ? 'Тихий режим' : 'Тихий режим'}</span>
+          <span className="quiet-label">{quiet ? 'Тихий режим' : 'Тихий режим'}</span>
           <span className="quiet-state">{quiet ? 'вкл' : 'выкл'}</span>
         </button>
+      </div>
       </div>
     </header>
   );
@@ -443,6 +479,7 @@ export default function App() {
         </div>
 
         <MobileNav route={route} onNavigate={navigate} />
+        <BrowserWindow />
         <SyncModal open={syncOpen} onClose={() => setSyncOpen(false)} onOpenSettings={() => navigate('settings')} />
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
         <Toasts />
