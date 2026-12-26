@@ -37,6 +37,9 @@
   --serif: 'Source Serif 4 Variable', 'Source Serif 4', Georgia, 'Times New Roman', serif;
   --mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
   --ease: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --motion-fast: 120ms;
+  --motion-ui: 190ms;
+  --motion-surface: 280ms;
 }
 
 *,
@@ -196,11 +199,13 @@ ul, ol {
   font-weight: 700;
   letter-spacing: -0.005em;
   white-space: nowrap;
-  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), transform 0.12s var(--ease), color 0.18s, box-shadow 0.18s;
+  transition: background var(--motion-ui) var(--ease), border-color var(--motion-ui) var(--ease), transform var(--motion-fast) var(--ease), color var(--motion-ui) var(--ease), box-shadow var(--motion-ui) var(--ease);
+  -webkit-tap-highlight-color: transparent;
 }
 
 .btn:active:not(:disabled) {
-  transform: translateY(1px) scale(0.99);
+  transform: translateY(1px) scale(0.975);
+  transition-duration: 70ms;
 }
 
 .btn:disabled {

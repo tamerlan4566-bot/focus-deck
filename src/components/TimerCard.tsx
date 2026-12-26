@@ -1,4 +1,4 @@
-import { Check, Minus, Pause, Play, Plus, RotateCcw, SkipForward, TimerReset } from 'lucide-react';
+import { Check, Minus, Pause, Play, Plus, RotateCcw, SkipForward, Sparkles, TimerReset } from 'lucide-react';
 import { deckStore, useDeck } from '../state/store';
 import { isAlive } from '../types';
 import { TIMER_META } from '../lib/meta';
@@ -177,6 +177,19 @@ export function TimerCard() {
           </div>
 
           <div className="timer-actions">
+            {!timer.running && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-quick-start"
+                onClick={() => {
+                  deckStore.setTimerMode('focus');
+                  deckStore.startTimer();
+                }}
+                title="Запустить фокус с текущей задачей и выбранным звуком"
+              >
+                <Sparkles size={16} /> Быстрый старт
+              </button>
+            )}
             <button
               type="button"
               className={cn('btn btn-primary btn-timer', timer.running && 'is-pause')}
