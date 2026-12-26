@@ -21,10 +21,37 @@ let db = null;
 let dbPath = '';
 let mainWindow = null;
 let tray = null;
+let appSession = null;
 let currentWorkspaceCode = '';
 const trayState = { mode: 'focus', running: false, remainingSec: 1500 };
 let trayMenuKey = '';
 const TIMER_LABELS = { focus: 'Фокус', break: 'Перерыв', longBreak: 'Отдых' };
+
+// Test-only diagnostics: when FD_QA_LOG is set, the main process appends structured events
+// (webview attach decisions, guest hardening, blocked navigations, certificate errors) to that file.
+// FD_QA_BLOCK_EXTERNAL keeps automated checks from launching the user's real default browser.
+// Neither variable is set in normal launches, so production behaviour is unchanged.
+const QA_LOG = process.env.FD_QA_LOG || '';
+const QA_BLOCK_EXTERNAL = process.env.FD_QA_BLOCK_EXTERNAL === '1';
+function qaLog(event, data = {}) {
+  if (!QA_LOG) return;
+  try {
+    fs.appendFileSync(QA_LOG, `${JSON.stringify({ at: Date.now(), event, ...data })}\n`);
+  } catch {
+    // diagnostics must never affect the app
+  }
+}
+
+/** Opens an http(s) URL in the system browser. Rejects everything else. */
+async function openExternalUrl(url) {
+  if (!isHttpUrl(url)) return false;
+  if (QA_BLOCK_EXTERNAL) {
+    qaLog('external-open', { url, blockedInQa: true });
+    return true;
+  }
+  await shell.openExternal(url);
+  return true;
+}
 
 // ------------------------------------------------------------------ database
 
@@ -212,7 +239,7 @@ function registerIpc() {
 
   ipcMain.handle('fd:open-external', async (_event, url) => {
     if (!isHttpUrl(url)) throw new Error('Разрешены только http(s)-ссылки');
-    await shell.openExternal(url);
+    await openExternalUrl(url);
   });
 
   ipcMain.handle('fd:open-web-pair', async (_event, url) => {
@@ -332,7 +359,8 @@ function createWindow() {
   }
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (isHttpUrl(url)) void shell.openExternal(url);
+    qaLog('window-popup', { url });
+    if (isHttpUrl(url)) void openExternalUrl(url).catch(() => {});
     return { action: 'deny' };
   });
 
@@ -341,24 +369,42 @@ function createWindow() {
     if (url === current) return;
     if (devUrl && url.startsWith(devUrl)) return;
     event.preventDefault();
-    if (isHttpUrl(url) && url !== current) void shell.openExternal(url);
+    qaLog('window-navigate-blocked', { url });
+    if (isHttpUrl(url) && url !== current) void openExternalUrl(url).catch(() => {});
   });
 
   // Embedded external apps: only http(s), always sandboxed, no preload, dedicated persistent session.
   mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
     if (!isHttpUrl(params.src)) {
+      qaLog('webview-blocked', { src: String(params.src || '') });
       event.preventDefault();
       return;
     }
     delete webPreferences.preload;
     webPreferences.nodeIntegration = false;
     webPreferences.nodeIntegrationInSubFrames = false;
+    webPreferences.nodeIntegrationInWorker = false;
     webPreferences.contextIsolation = true;
     webPreferences.sandbox = true;
     webPreferences.webSecurity = true;
     webPreferences.allowRunningInsecureContent = false;
     webPreferences.webviewTag = false;
-    if (params.partition !== 'persist:focus-apps') params.partition = 'persist:focus-apps';
+    webPreferences.spellcheck = false;
+    webPreferences.navigateOnDragDrop = false;
+    params.partition = APP_PARTITION;
+    qaLog('webview-attach', {
+      src: params.src,
+      partition: params.partition,
+      preload: webPreferences.preload ?? null,
+      nodeIntegration: webPreferences.nodeIntegration,
+      nodeIntegrationInSubFrames: webPreferences.nodeIntegrationInSubFrames,
+      nodeIntegrationInWorker: webPreferences.nodeIntegrationInWorker,
+      contextIsolation: webPreferences.contextIsolation,
+      sandbox: webPreferences.sandbox,
+      webSecurity: webPreferences.webSecurity,
+      allowRunningInsecureContent: webPreferences.allowRunningInsecureContent,
+      webviewTag: webPreferences.webviewTag,
+    });
   });
 
   mainWindow.on('closed', () => {
@@ -371,25 +417,38 @@ function createWindow() {
 const APP_PARTITION = 'persist:focus-apps';
 
 function hardenGuest(contents) {
+  qaLog('guest-created', { id: contents.id, appPartition: !!appSession && contents.session === appSession });
   // External pages open new windows in the system browser; never as extra Electron windows.
   contents.setWindowOpenHandler(({ url }) => {
-    if (isHttpUrl(url)) void shell.openExternal(url);
+    qaLog('guest-popup', { url });
+    if (isHttpUrl(url)) void openExternalUrl(url).catch(() => {});
     return { action: 'deny' };
   });
   // Guests may navigate among http(s) pages (logins, redirects), but never to file:// or custom schemes.
   contents.on('will-navigate', (event, url) => {
-    if (!isHttpUrl(url)) event.preventDefault();
+    if (!isHttpUrl(url)) {
+      qaLog('guest-navigate-blocked', { url });
+      event.preventDefault();
+    }
   });
   contents.on('will-redirect', (event, url) => {
-    if (!isHttpUrl(url)) event.preventDefault();
+    if (!isHttpUrl(url)) {
+      qaLog('guest-redirect-blocked', { url });
+      event.preventDefault();
+    }
   });
 }
 
 function setupAppSession() {
   const ses = session.fromPartition(APP_PARTITION);
+  appSession = ses;
   // Connected apps get a normal browser-like session, minus privileged permissions.
   const allowed = new Set(['clipboard-sanitized-write', 'fullscreen']);
-  ses.setPermissionRequestHandler((_wc, permission, callback) => callback(allowed.has(permission)));
+  ses.setPermissionRequestHandler((_wc, permission, callback) => {
+    const ok = allowed.has(permission);
+    qaLog('permission-request', { permission, allowed: ok });
+    callback(ok);
+  });
   ses.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
 }
 
@@ -412,6 +471,14 @@ if (!gotLock) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
+  });
+
+  // Certificate errors are never bypassed: the app shell and every guest page reject invalid,
+  // expired or self-signed certificates (Electron default, made explicit for auditability).
+  app.on('certificate-error', (event, webContents, url, error, _certificate, callback, isMainFrame) => {
+    event.preventDefault();
+    callback(false);
+    qaLog('certificate-error', { url, error, type: webContents.getType(), isMainFrame: !!isMainFrame });
   });
 
   app.whenReady().then(() => {

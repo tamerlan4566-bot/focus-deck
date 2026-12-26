@@ -76,7 +76,13 @@ function releaseBody(homepage) {
   return [
     `**Focus Deck ${VERSION}** — рабочий стол внимания.`,
     '',
-    '### Что нового в 1.1.0',
+    '### Что нового в 1.2.0',
+    '- **Настраиваемая раскладка**: карточки обзора можно перетаскивать и менять их ширину и высоту мышью, тачем и клавиатурой. Раскладка сохраняется на устройстве.',
+    '- **Замок правки**: блокирует изменения карточек и данных, сохраняя доступ к просмотру и рабочим инструментам.',
+    '- **Встроенный браузер**: адресная строка, переходы назад и вперёд, домашняя страница и локальная история. Десктоп использует изолированный `<webview>`, веб-версия — `iframe`.',
+    '- **Стеклянный интерфейс**: обновлённые панели и адаптивная верхняя панель.',
+    '',
+    '### Также включает возможности 1.1.0',
     '- **Внешнее приложение**: блок «Встроенные окна» с полями «Название» и «Ссылка», кнопками «Открыть в встроенном окне» / «Открыть во вкладке» и подсказкой «только http / https».',
     '- **Подключённые приложения**: несколько приложений в виде чипов (монограмма, название, хост, метка «в окне»), переключение, редактирование и отключение. Список синхронизируется между устройствами.',
     '- **Встроенное окно**: в десктопе — изолированный `<webview>` (только http/https, без Node.js и preload, отдельная сессия), кнопки «Назад», «Перезагрузить», «Во вкладке», полноэкранный режим (Esc), экран ошибки с повтором. В веб-версии — безопасный `iframe` с подсказкой и запасным открытием во вкладке.',
@@ -127,16 +133,17 @@ async function main() {
   }
 
   const assets = await api('GET', `/repos/${owner}/${REPO_NAME}/releases/${release.id}/assets`);
-  const have = new Set((assets || []).map((a) => a.name));
+  const assetsByName = new Map((assets || []).map((asset) => [asset.name, asset]));
   const files = [
     { name: `FocusDeck-Setup-${VERSION}.exe`, file: path.join(ROOT, 'release', `FocusDeck-Setup-${VERSION}.exe`), label: `Focus Deck ${VERSION} — установщик Windows x64` },
     { name: `FocusDeck-Portable-${VERSION}.exe`, file: path.join(ROOT, 'release', `FocusDeck-Portable-${VERSION}.exe`), label: `Focus Deck ${VERSION} — портативная сборка Windows x64` },
   ];
 
   for (const f of files) {
-    if (have.has(f.name)) {
-      console.log(`  ${f.name} already uploaded.`);
-      continue;
+    const existing = assetsByName.get(f.name);
+    if (existing) {
+      console.log(`  replacing ${f.name}…`);
+      await api('DELETE', `/repos/${owner}/${REPO_NAME}/releases/assets/${existing.id}`);
     }
     const data = await fs.readFile(f.file);
     const sizeMb = (data.length / 1024 / 1024).toFixed(1);

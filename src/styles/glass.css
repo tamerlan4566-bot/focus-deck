@@ -919,6 +919,20 @@ body::before {
   height: auto;
 }
 
+/* Desktop shell: native window controls (minimize / maximize / close) are drawn by Electron
+   in the top-right 64 px strip above the web contents, and the topbar is a draggable region.
+   Keep the whole browser layer strictly below the topbar, so its toolbar can never sit under
+   the native controls; the scrim no longer covers the topbar, which stays interactive. */
+.browser-layer.is-desktop {
+  top: 64px;
+  padding: 10px 22px 22px;
+  -webkit-app-region: no-drag;
+}
+
+.browser-layer.is-desktop .browser-window.is-fullscreen {
+  inset: 74px 12px 12px;
+}
+
 .browser-toolbar {
   display: flex;
   align-items: center;

@@ -72,6 +72,25 @@ describe('overview layout', () => {
     expect(layout.cards.plan?.cols).toBe(7);
   });
 
+  it('minH is a floor on the 8px grid: sanitize snaps odd values, 0/absent means auto', () => {
+    const layout = sanitizeOverviewLayout({
+      cards: { plan: { cols: 7, minH: 523 }, stats: { cols: 5, minH: 164 }, timer: { cols: 7, minH: 0 } },
+    });
+    expect(layout.cards.plan?.minH).toBe(520);
+    // 164 rounds to 160; 167 would round to 168
+    expect(layout.cards.stats?.minH).toBe(160);
+    expect(layout.cards.timer?.minH).toBeUndefined();
+    // 520 is kept as a floor: shrinking the width never drops the floor, height follows max(floor, content)
+    const resized = resizeOverviewCard(defaultOverviewLayout(), 'plan', { minH: 520 });
+    expect(resized.cards.plan?.minH).toBe(520);
+    expect(resizeOverviewCard(resized, 'plan', { cols: 9 }).cards.plan).toMatchObject({ cols: 9, minH: 520 });
+    // Passing a value under the floor clears the floor back to auto
+    expect(resizeOverviewCard(resized, 'plan', { minH: 0 }).cards.plan?.minH).toBeUndefined();
+    expect(resizeOverviewCard(resized, 'plan', { minH: 159 }).cards.plan?.minH).toBeUndefined();
+    expect(resizeOverviewCard(resized, 'plan', { minH: 160 }).cards.plan?.minH).toBe(160);
+    expect(resizeOverviewCard(resized, 'plan', { minH: 5000 }).cards.plan?.minH).toBe(1400);
+  });
+
   it('move places the dragged card into the target slot in both directions', () => {
     const layout = defaultOverviewLayout();
     const forward = moveOverviewCard(layout, 'timer', 'plan');

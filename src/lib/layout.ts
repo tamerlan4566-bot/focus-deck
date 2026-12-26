@@ -51,8 +51,15 @@ export function clampCardLayout(id: OverviewCardId, raw: Partial<OverviewCardLay
     cols: Math.min(OVERVIEW_COLS, Math.max(meta.minCols, cols)),
     rows: meta.defaultRows,
   };
-  // Only an explicit height above the floor is stored; 0 means "auto by content".
-  if (minH >= MIN_CARD_HEIGHT) out.minH = Math.min(MAX_CARD_HEIGHT, minH);
+  // Only an explicit height above the floor is stored (normalised to the 8px step);
+  // 0 means "auto by content". A minH is a floor, never an exact height: the card still
+  // grows when its content is taller at the current width.
+  if (minH >= MIN_CARD_HEIGHT) {
+    // Break exact 4px ties downward so 164px stays at 160px; values above
+    // the midpoint (for example 167px) snap up to the next 8px step.
+    const snapped = Math.ceil(minH / 8 - 0.5) * 8;
+    out.minH = Math.min(MAX_CARD_HEIGHT, Math.max(MIN_CARD_HEIGHT, snapped));
+  }
   return out;
 }
 

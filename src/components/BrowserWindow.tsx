@@ -50,6 +50,8 @@ interface TitleDetail {
 }
 
 const ERR_ABORTED = -3;
+/** Web iframe: a page that has not fired `load` by then is treated as slow or refusing embedding. */
+const WEB_FRAME_TIMEOUT_MS = 12000;
 
 const SUGGESTIONS = ['example.com', 'developer.mozilla.org', 'wikipedia.org'];
 
@@ -127,6 +129,8 @@ export function BrowserWindow() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<{ code: number; text: string; url: string } | null>(null);
+  // Web only: the iframe did not finish loading in time (slow site, or embedding blocked with no load event).
+  const [webSlow, setWebSlow] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const historyRef = useRef<HTMLDivElement>(null);
@@ -153,7 +157,23 @@ export function BrowserWindow() {
     setFailure(null);
     setAddressError('');
     setAddressDirty(false);
-  }, [target, browser.navSeq]);
+    setWebSlow(false);
+    // The desktop <webview> reports loading through its own events; the web iframe has none,
+    // so its loading overlay is tied to the navigation target/sequence.
+    setLoading(!!target && !desktop);
+  }, [target, browser.navSeq, desktop]);
+
+  // Web iframe: <iframe> fires `load` even when the site refused to be framed (X-Frame-Options /
+  // CSP frame-ancestors), and never fires it for a hung server. A timeout is the only observable
+  // signal for the latter, so show an explicit panel instead of an endless empty frame.
+  useEffect(() => {
+    if (desktop || !open || !target || !loading) return;
+    const timer = setTimeout(() => {
+      setLoading(false);
+      setWebSlow(true);
+    }, WEB_FRAME_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [desktop, open, target, browser.navSeq, loading]);
 
   useEffect(() => {
     if (!open) {
@@ -161,6 +181,7 @@ export function BrowserWindow() {
       setFullscreen(false);
       setFailure(null);
       setLoading(false);
+      setWebSlow(false);
       return;
     }
     if (!target) {
@@ -292,6 +313,7 @@ export function BrowserWindow() {
 
   const reload = useCallback(() => {
     setFailure(null);
+    setWebSlow(false);
     if (desktop && !failure && target) {
       const view = viewRef.current;
       if (view) {
@@ -340,7 +362,7 @@ export function BrowserWindow() {
   if (!open) return null;
 
   return createPortal(
-    <div className="browser-layer" data-testid="browser-layer">
+    <div className={cn('browser-layer', desktop && 'is-desktop')} data-testid="browser-layer">
       <div className="browser-scrim" onMouseDown={close} aria-hidden="true" />
       <section
         className={cn('browser-window', fullscreen && 'is-fullscreen')}
@@ -490,7 +512,7 @@ export function BrowserWindow() {
         </div>
 
         {addressError && (
-          <div className="browser-address-error" role="alert">
+          <div className="browser-address-error" role="alert" data-browser-error="address">
             <TriangleAlert size={13} />
             {addressError}
           </div>
@@ -553,7 +575,7 @@ export function BrowserWindow() {
               )}
             </div>
           ) : failure ? (
-            <div className="embedded-failure browser-failure" role="alert">
+            <div className="embedded-failure browser-failure" role="alert" data-browser-error="load">
               <span className="embedded-failure-icon">
                 <TriangleAlert size={22} />
               </span>
@@ -563,10 +585,10 @@ export function BrowserWindow() {
                 <code>{failure.url}</code>.
               </p>
               <div className="embedded-failure-actions">
-                <button type="button" className="btn btn-primary btn-sm" onClick={reload}>
+                <button type="button" className="btn btn-primary btn-sm browser-retry" onClick={reload}>
                   <RefreshCw size={14} /> Повторить
                 </button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={openInTab}>
+                <button type="button" className="btn btn-ghost btn-sm browser-open-external" onClick={openInTab}>
                   <ExternalLink size={14} /> Открыть в системном браузере
                 </button>
               </div>
@@ -590,24 +612,51 @@ export function BrowserWindow() {
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"
               referrerPolicy="no-referrer"
               allow="clipboard-write; fullscreen"
-              onLoad={() => setLoading(false)}
+              data-sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"
+              onLoad={() => {
+                setLoading(false);
+                setWebSlow(false);
+              }}
             />
           )}
 
-          {desktop && target && loading && !failure && (
-            <div className="embedded-loading" aria-hidden="true">
+          {!desktop && webSlow && target && !failure && (
+            <div className="embedded-failure browser-failure browser-web-failure" role="alert" data-browser-error="web-timeout">
+              <span className="embedded-failure-icon">
+                <TriangleAlert size={22} />
+              </span>
+              <strong>Страница не открылась во встроенном окне</strong>
+              <p>
+                Сайт не ответил за 12 секунд. Возможно, он медленный или запрещает встраивание
+                (X-Frame-Options / CSP frame-ancestors). В веб-версии страницы открываются во фрейме, поэтому
+                такой сайт можно открыть только в системном браузере — в десктоп-приложении работает
+                полноценное встроенное окно.
+              </p>
+              <div className="embedded-failure-actions">
+                <button type="button" className="btn btn-primary btn-sm browser-retry" onClick={reload}>
+                  <RefreshCw size={14} /> Повторить
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm browser-open-external" onClick={openInTab}>
+                  <ExternalLink size={14} /> Открыть в системном браузере
+                </button>
+              </div>
+            </div>
+          )}
+
+          {target && loading && !failure && !webSlow && (
+            <div className="embedded-loading browser-loading" aria-hidden="true">
               <span className="embedded-spinner" />
               Загружаем страницу…
             </div>
           )}
 
-          {!desktop && target && !failure && (
-            <div className="embedded-webhint browser-webhint">
+          {!desktop && target && !failure && !webSlow && (
+            <div className="embedded-webhint browser-webhint" role="note">
               <ShieldAlert size={13} />
               <span>
-                Сайт может запрещать встраивание. Если страница пустая —{' '}
-                <button type="button" onClick={openInTab}>
-                  откройте в системном браузере
+                Если страница пустая, сайт запрещает встраивание (X-Frame-Options / CSP).{' '}
+                <button type="button" className="browser-webhint-open" onClick={openInTab}>
+                  Откройте в системном браузере
                 </button>
                 . В десктоп-версии работает полноценное встроенное окно.
               </span>

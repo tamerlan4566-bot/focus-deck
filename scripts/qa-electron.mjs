@@ -685,12 +685,14 @@ try {
     start: !!document.querySelector('.browser-start'),
     webview: !!document.querySelector('.browser-view'),
     layerZ: getComputedStyle(document.querySelector('.browser-layer')).zIndex,
+    layerTop: document.querySelector('.browser-layer').getBoundingClientRect().top,
+    desktopLayer: document.querySelector('.browser-layer').classList.contains('is-desktop'),
     hint: document.querySelector('.browser-start')?.textContent || '',
   }));
   log(
-    'Built-in browser opens as a portal window (glass layer, start page, no view until navigation)',
-    browserStart.start && !browserStart.webview && browserStart.hint.includes('Встроенный браузер') && Number(browserStart.layerZ) >= 110,
-    `z=${browserStart.layerZ}`,
+    'Built-in browser opens below the native title bar (glass layer, start page, no view until navigation)',
+    browserStart.start && !browserStart.webview && browserStart.hint.includes('Встроенный браузер') && Number(browserStart.layerZ) >= 110 && browserStart.desktopLayer && browserStart.layerTop >= 64,
+    `z=${browserStart.layerZ} top=${browserStart.layerTop} desktop=${browserStart.desktopLayer}`,
   );
 
   // Invalid address never reaches the webview.

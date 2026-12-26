@@ -129,6 +129,21 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+/**
+ * Height the card would have with no explicit minH in the current layout (its own content,
+ * stretched to the tallest card in the grid row). Used as the threshold for the height floor:
+ * a drag that ends at or below this height simply clears minH back to "auto", so we never store
+ * a meaningless floor under the content and the card never snaps when the layout changes later.
+ */
+function measureAutoHeight(card: HTMLElement | null): number {
+  if (!card) return 0;
+  const previous = card.style.minHeight;
+  card.style.minHeight = '';
+  const height = card.getBoundingClientRect().height;
+  card.style.minHeight = previous;
+  return height;
+}
+
 export function OverviewPage() {
   const snap = useDeck();
   const quiet = snap.doc.settings.quiet;
@@ -220,6 +235,8 @@ export function OverviewPage() {
       const startY = event.clientY;
       const startCols = current.cols;
       const startHeight = card.getBoundingClientRect().height;
+      // Auto height is measured once, before the drag starts (temporarily clearing the inline minHeight).
+      const autoHeight = measureAutoHeight(card);
       try {
         event.currentTarget.setPointerCapture(event.pointerId);
       } catch {
@@ -240,8 +257,10 @@ export function OverviewPage() {
         }
         if (axis === 'y' || axis === 'xy') {
           const raw = startHeight + dy;
-          // Below the floor the card goes back to auto height; otherwise snap to 8px steps.
-          patch.minH = raw < MIN_CARD_HEIGHT ? 0 : clamp(Math.round(raw / 8) * 8, MIN_CARD_HEIGHT, MAX_CARD_HEIGHT);
+          // Snap to 8px steps. Anything at or below the auto height clears the floor instead of
+          // storing a value that is already smaller than the content (no hidden stale heights / jumps).
+          const snapped = Math.round(raw / 8) * 8;
+          patch.minH = snapped > autoHeight ? clamp(snapped, MIN_CARD_HEIGHT, MAX_CARD_HEIGHT) : 0;
         }
         deckStore.resizeOverviewCard(id, patch);
       };
@@ -264,6 +283,11 @@ export function OverviewPage() {
       const meta = OVERVIEW_CARD_META[id];
       const card = event.currentTarget.closest<HTMLElement>('.ov-card');
       const height = card ? card.getBoundingClientRect().height : 0;
+      const autoHeight = measureAutoHeight(card);
+      const floorFor = (raw: number) => {
+        const snapped = Math.round(raw / 8) * 8;
+        return snapped > autoHeight ? clamp(snapped, MIN_CARD_HEIGHT, MAX_CARD_HEIGHT) : 0;
+      };
       if (event.key === 'ArrowRight' && (axis === 'x' || axis === 'xy')) {
         event.preventDefault();
         deckStore.resizeOverviewCard(id, { cols: clamp(current.cols + 1, meta.minCols, OVERVIEW_COLS) });
@@ -272,11 +296,10 @@ export function OverviewPage() {
         deckStore.resizeOverviewCard(id, { cols: clamp(current.cols - 1, meta.minCols, OVERVIEW_COLS) });
       } else if (event.key === 'ArrowDown' && (axis === 'y' || axis === 'xy')) {
         event.preventDefault();
-        deckStore.resizeOverviewCard(id, { minH: clamp(Math.round((height + 24) / 8) * 8, MIN_CARD_HEIGHT, MAX_CARD_HEIGHT) });
+        deckStore.resizeOverviewCard(id, { minH: floorFor(height + 24) });
       } else if (event.key === 'ArrowUp' && (axis === 'y' || axis === 'xy')) {
         event.preventDefault();
-        const raw = height - 24;
-        deckStore.resizeOverviewCard(id, { minH: raw < MIN_CARD_HEIGHT ? 0 : Math.round(raw / 8) * 8 });
+        deckStore.resizeOverviewCard(id, { minH: floorFor(height - 24) });
       }
     },
     [locked],
