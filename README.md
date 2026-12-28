@@ -141,7 +141,7 @@ scripts/                 генерация иконок, QA-скриншоты 
 ## Команды
 
 ```bash
-npm install            # зависимости (Electron при необходимости: node node_modules/electron/install.js)
+npm install            # зависимости; затем один раз node node_modules/electron/install.js (Electron 45 не качает бинарник сам)
 npm run dev            # Vite-сервер для разработки (http://127.0.0.1:5173)
 npm run build          # tsc --noEmit + production-сборка в dist/
 npm run preview        # предпросмотр собранного веба

@@ -12,7 +12,7 @@
 ```bash
 # Требуется Node.js 22.5+ (рекомендуется 24 LTS) и npm
 npm install
-node node_modules/electron/install.js   # если бинарник Electron не скачался автоматически
+node node_modules/electron/install.js   # обязательно один раз: Electron 45 не скачивает бинарник в postinstall
 npm run dev                              # Vite-сервер: http://127.0.0.1:5173
 npm run desktop                          # сборка + запуск Electron
 npm test                                 # unit-тесты (vitest)
