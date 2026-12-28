@@ -1,7 +1,7 @@
 import type { OsKind } from '../types';
 
 /** Version injected by Vite from package.json (fallback for plain Node / tests). */
-export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.4.0';
+export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.4.1';
 
 export const REPO_OWNER = 'tamerlan4566-bot';
 export const REPO_NAME = 'focus-deck';

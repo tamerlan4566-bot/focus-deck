@@ -16,7 +16,7 @@ import {
 
 describe('download links (one click from GitHub Releases)', () => {
   it('builds direct asset URLs for the current version', () => {
-    const assets = downloadAssets('1.4.0');
+    const assets = downloadAssets('1.4.1');
     expect(assets.map((a) => a.id)).toEqual([
       'windows-installer',
       'windows-portable',
@@ -25,30 +25,30 @@ describe('download links (one click from GitHub Releases)', () => {
       'linux-tar',
     ]);
     expect(assets.map((a) => a.file)).toEqual([
-      'FocusDeck-Setup-1.4.0.exe',
-      'FocusDeck-Portable-1.4.0.exe',
-      'FocusDeck-1.4.0-Linux-x64.deb',
-      'FocusDeck-1.4.0-Linux-x64.AppImage',
-      'FocusDeck-1.4.0-Linux-x64.tar.gz',
+      'FocusDeck-Setup-1.4.1.exe',
+      'FocusDeck-Portable-1.4.1.exe',
+      'FocusDeck-1.4.1-Linux-x64.deb',
+      'FocusDeck-1.4.1-Linux-x64.AppImage',
+      'FocusDeck-1.4.1-Linux-x64.tar.gz',
     ]);
     for (const asset of assets) {
       expect(asset.url).toBe(
-        `https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.4.0/${asset.file}`,
+        `https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.4.1/${asset.file}`,
       );
       expect(asset.url.startsWith('https://github.com/tamerlan4566-bot/focus-deck/releases/download/')).toBe(true);
     }
   });
 
   it('uses the injected app version by default', () => {
-    expect(APP_VERSION).toBe('1.4.0');
-    expect(releaseAssetUrl('FocusDeck-Setup-1.4.0.exe')).toBe(
-      'https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.4.0/FocusDeck-Setup-1.4.0.exe',
+    expect(APP_VERSION).toBe('1.4.1');
+    expect(releaseAssetUrl('FocusDeck-Setup-1.4.1.exe')).toBe(
+      'https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.4.1/FocusDeck-Setup-1.4.1.exe',
     );
-    expect(downloadAssets()[0].url).toContain('/releases/download/v1.4.0/');
+    expect(downloadAssets()[0].url).toContain('/releases/download/v1.4.1/');
   });
 
   it('offers Windows and Linux builds and nothing else', () => {
-    const assets = downloadAssets('1.4.0');
+    const assets = downloadAssets('1.4.1');
     expect(assets.filter((a) => a.platform === 'windows')).toHaveLength(2);
     expect(assets.filter((a) => a.platform === 'linux')).toHaveLength(3);
   });
@@ -63,7 +63,7 @@ describe('OS detection and recommendation', () => {
   it('detects Linux user agents and recommends the AppImage', () => {
     expect(detectOsKind({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140 Safari/537.36', platform: 'Linux x86_64' })).toBe('linux');
     expect(recommendedDownloadId('linux')).toBe('linux-appimage');
-    expect(recommendedAsset('linux', '1.4.0')?.file).toBe('FocusDeck-1.4.0-Linux-x64.AppImage');
+    expect(recommendedAsset('linux', '1.4.1')?.file).toBe('FocusDeck-1.4.1-Linux-x64.AppImage');
   });
 
   it('recommends the deb package for Ubuntu and Debian', () => {
@@ -79,8 +79,8 @@ describe('OS detection and recommendation', () => {
     expect(detectOsKind({ userAgent: 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Chrome/140 Safari/537.36', platform: 'Linux x86_64' })).toBe('unknown');
     expect(recommendedDownloadId('android')).toBeNull();
     expect(recommendedDownloadId('ios')).toBeNull();
-    expect(recommendedAsset('macos', '1.4.0')).toBeNull();
-    expect(recommendedAsset('unknown', '1.4.0')).toBeNull();
+    expect(recommendedAsset('macos', '1.4.1')).toBeNull();
+    expect(recommendedAsset('unknown', '1.4.1')).toBeNull();
   });
 });
 

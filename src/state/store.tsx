@@ -97,7 +97,7 @@ const PLACEHOLDER_INFO: AppInfo = {
   platform: 'web',
   os: 'web',
   osKind: 'unknown',
-  version: '1.4.0',
+  version: '1.4.1',
   storageKind: 'IndexedDB',
   webUrl: 'https://tamerlan4566-bot.github.io/focus-deck/',
 };
