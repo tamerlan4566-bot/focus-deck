@@ -12,6 +12,9 @@ export interface RadarFetchResult {
 
 export interface DesktopBridge {
   isDesktop: true;
+  toggleMiniTimer(): Promise<boolean>;
+  setFullscreen(active: boolean): Promise<boolean>;
+  onFullscreenChange(handler: (active: boolean) => void): () => void;
   getAppInfo(): Promise<{ os: string; osKind: OsKind; version: string; dbPath: string; webUrl: string }>;
   loadWorkspace(): Promise<StoredWorkspace | null>;
   saveWorkspace(record: StoredWorkspace): Promise<void>;

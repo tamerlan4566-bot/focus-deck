@@ -30,6 +30,8 @@ let db = null;
 let dbPath = '';
 let mainWindow = null;
 let tray = null;
+let miniWindow = null;
+let miniDuration = 1500;
 let appSession = null;
 let currentWorkspaceCode = '';
 const trayState = { mode: 'focus', running: false, remainingSec: 1500 };
@@ -174,11 +176,50 @@ function buildTrayMenu() {
   ]);
 }
 
+function refreshMiniTimer() {
+  if (!miniWindow || miniWindow.isDestroyed() || miniWindow.webContents.isLoading()) return;
+  const label = TIMER_LABELS[trayState.mode] || 'Фокус';
+  const time = formatTrayTime(trayState.remainingSec);
+  const progress = Math.max(0, Math.min(100, 100 * (1 - trayState.remainingSec / Math.max(1, miniDuration))));
+  const status = trayState.running ? 'Таймер идёт · ПКМ — действия' : 'Пауза · ПКМ — действия';
+  const update = `document.getElementById('mode').textContent=${JSON.stringify(label)};document.getElementById('clock').textContent=${JSON.stringify(time)};document.getElementById('status').textContent=${JSON.stringify(status)};document.getElementById('fill').style.width=${JSON.stringify(progress + '%')};`;
+  void miniWindow.webContents.executeJavaScript(update).catch(() => {});
+}
+function toggleMiniTimer() {
+  if (miniWindow && !miniWindow.isDestroyed()) { miniWindow.close(); return false; }
+  miniWindow = new BrowserWindow({
+    width: 280, height: 170, minWidth: 280, minHeight: 170,
+    resizable: false, alwaysOnTop: true, title: 'Focus Deck · Мини-таймер', show: false,
+    backgroundColor: '#0b1712',
+  });
+  miniWindow.setMenu(null);
+  miniWindow.loadFile(path.join(__dirname, 'mini-timer.html'));
+  miniWindow.once('ready-to-show', () => { if (miniWindow) miniWindow.show(); });
+  miniWindow.webContents.on('did-finish-load', refreshMiniTimer);
+  miniWindow.webContents.on('context-menu', () => {
+    if (!miniWindow || miniWindow.isDestroyed()) return;
+    Menu.buildFromTemplate([
+      { label: trayState.running ? 'Пауза' : 'Запустить таймер', click: () => sendCommand('timer-toggle') },
+      { label: 'Сбросить таймер', click: () => sendCommand('timer-reset') },
+      { type: 'separator' },
+      { label: 'Показать Focus Deck', click: () => showMainWindow() },
+      { label: 'Закрыть мини-таймер', click: () => miniWindow?.close() },
+    ]).popup({ window: miniWindow });
+  });
+  miniWindow.on('closed', () => { miniWindow = null; });
+  return true;
+}
+
 function applyTrayState(next, force = false) {
   if (next && typeof next === 'object') {
-    if (['focus', 'break', 'longBreak'].includes(next.mode)) trayState.mode = next.mode;
+    if (['focus', 'break', 'longBreak'].includes(next.mode) && next.mode !== trayState.mode) { trayState.mode = next.mode; miniDuration = Math.max(1, next.remainingSec || 1); }
     trayState.running = !!next.running;
-    if (Number.isFinite(next.remainingSec)) trayState.remainingSec = Math.max(0, Math.round(next.remainingSec));
+    if (Number.isFinite(next.remainingSec)) {
+      const remaining = Math.max(0, Math.round(next.remainingSec));
+      if (remaining > trayState.remainingSec) miniDuration = Math.max(1, remaining);
+      trayState.remainingSec = remaining;
+    }
+    refreshMiniTimer();
   }
   if (!tray) return;
   const label = TIMER_LABELS[trayState.mode] || 'Таймер';
@@ -349,6 +390,14 @@ function registerIpc() {
     kvSet('meta.workspaceCode', code);
   });
 
+  handleTrusted('fd:mini-timer', () => toggleMiniTimer());
+
+  handleTrusted('fd:window-fullscreen', (_event, active) => {
+    if (typeof active !== 'boolean' || !mainWindow || mainWindow.isDestroyed()) return false;
+    mainWindow.setFullScreen(active);
+    return mainWindow.isFullScreen();
+  });
+
   handleTrusted('fd:tray-state', (_event, state) => {
     if (!state || typeof state !== 'object') return;
     applyTrayState(state);
@@ -395,6 +444,17 @@ function createWindow() {
     };
   }
   mainWindow = new BrowserWindow(windowOptions);
+  const reportFullscreen = () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('fd:fullscreen-changed', mainWindow.isFullScreen());
+  };
+  mainWindow.on('enter-full-screen', reportFullscreen);
+  mainWindow.on('leave-full-screen', reportFullscreen);
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F11' && !input.isAutoRepeat) {
+      event.preventDefault();
+      mainWindow.setFullScreen(!mainWindow.isFullScreen());
+    }
+  });
   shellContents.add(mainWindow.webContents);
 
   Menu.setApplicationMenu(null);

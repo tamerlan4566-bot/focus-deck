@@ -83,5 +83,12 @@ export const extraEnglish: Record<string, string> = {
   'Один файл: chmod +x и запуск, без установки и root': 'One file, no installation required',
   'Установка двойным кликом или sudo apt install ./файл.deb': 'Install by double-clicking or using your package manager',
   'Распаковать и запустить focus-deck из папки': 'Extract and run focus-deck from the folder',
+  'Режим фокуса': 'Focus mode',
+  'Полный экран': 'Full screen',
+  'Выйти из полного экрана': 'Exit full screen',
+  'Выйти из режима фокуса': 'Exit focus mode',
+  'Прогресс таймера': 'Timer progress',
+  'Фоновый звук': 'Background sound',
+  'Выход': 'Exit',
   'Загружаем': 'Loading',
 };

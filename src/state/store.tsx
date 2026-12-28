@@ -1,3 +1,4 @@
+import { getSoundMix } from '../lib/soundMix';
 import { useSyncExternalStore } from 'react';
 import {
   type AppInfo,

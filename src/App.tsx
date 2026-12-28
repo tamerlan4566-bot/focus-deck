@@ -1,3 +1,7 @@
+import { useAppearance } from './state/appearance';
+import { WebMiniTimer } from './components/WebMiniTimer';
+import { Focus } from 'lucide-react';
+import { FocusScreen, FullscreenButton, useFocusScreen } from './components/FocusScreen';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
@@ -110,10 +114,16 @@ function Topbar({
   onOpenSync,
   onOpenPalette,
   onToggleSidebar,
+  onFocus,
+  onFullscreen,
+  fullscreen,
 }: {
   onOpenSync: () => void;
   onOpenPalette: () => void;
   onToggleSidebar?: () => void;
+  onFocus: () => void;
+  onFullscreen: () => void;
+  fullscreen: boolean;
 }) {
   const { language, setLanguage, t } = useLanguage();
   const snap = useDeck();
@@ -147,6 +157,8 @@ function Topbar({
         </span>
       </div>
       <div className="topbar-right">
+        <FullscreenButton active={fullscreen} onClick={onFullscreen} />
+        <button type="button" className="icon-btn" title={t("Режим фокуса")} aria-label={t("Режим фокуса")} onClick={onFocus}><Focus size={17} /></button>
         <button type="button" className="topbar-cmd" onClick={() => setLanguage(language === 'ru' ? 'en' : 'ru')} title={language === 'ru' ? 'Switch to English' : 'Переключить на русский'} aria-label={language === 'ru' ? 'Switch to English' : 'Переключить на русский'}>{language === 'ru' ? 'RU' : 'EN'}</button>
         <button
           type="button"
@@ -381,6 +393,10 @@ function PairBanner() {
 }
 
 export default function App() {
+  const focusScreen = useFocusScreen();
+  const appearance = useAppearance();
+  const autoFocus = useRef(false);
+  const [webMini, setWebMini] = useState(false);
   const { language, t } = useLanguage();
   const snap = useDeck();
   const [route, setRoute] = useState<Route>(() => parseHash().route);
@@ -389,6 +405,20 @@ export default function App() {
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const running = snap.timer.running && snap.timer.mode === 'focus';
+    if (appearance.smartFocus && running && !autoFocus.current && !focusScreen.focus) {
+      autoFocus.current = true;
+      focusScreen.openFocus();
+    } else if ((!running || !appearance.smartFocus) && autoFocus.current) {
+      autoFocus.current = false;
+      focusScreen.closeFocus();
+    }
+  }, [snap.timer.running, snap.timer.mode, appearance.smartFocus, focusScreen.openFocus, focusScreen.closeFocus]);
+  const toggleMini = () => {
+    if (window.focusDeck?.toggleMiniTimer) void window.focusDeck.toggleMiniTimer().catch(() => undefined);
+    else setWebMini(v => !v);
+  };
 
   useEffect(() => {
     void deckStore.init();
@@ -482,7 +512,7 @@ export default function App() {
         )}
 
         <div className="app-main">
-          <Topbar onOpenSync={openSync} onOpenPalette={() => setPaletteOpen(true)} onToggleSidebar={() => setDrawerOpen(true)} />
+          <Topbar onOpenSync={openSync} onOpenPalette={() => setPaletteOpen(true)} onToggleSidebar={() => setDrawerOpen(true)} onFocus={focusScreen.openFocus} onFullscreen={focusScreen.toggleFullscreen} fullscreen={focusScreen.fullscreen} />
           <PairBanner />
           <main className="app-content" ref={mainRef}>
             <div className="page-heading">
@@ -492,7 +522,7 @@ export default function App() {
                 <p>{t(meta.subtitle)}</p>
               </div>
             </div>
-            {route === 'overview' && <OverviewPage />}
+            {route === 'overview' && <OverviewPage onMini={toggleMini} />}
             <Suspense fallback={<div className="muted-text" role="status">{language === 'en' ? 'Loading…' : 'Загрузка…'}</div>}>
             {route === 'links' && <LinksPage />}
             {route === 'finds' && <FindsPage />}
@@ -509,6 +539,8 @@ export default function App() {
         <DownloadModal open={downloadOpen} onClose={() => setDownloadOpen(false)} />
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
         <Toasts />
+        {webMini && <WebMiniTimer onClose={() => setWebMini(false)} />}
+        {focusScreen.focus && <FocusScreen onClose={focusScreen.closeFocus} />}
       </div>
     </UiContext.Provider>
   );

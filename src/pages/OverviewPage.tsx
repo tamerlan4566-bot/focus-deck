@@ -1,3 +1,4 @@
+import { QuickActions } from '../components/QuickActions';
 import { Localized } from '../state/language';
 import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ArrowRight, ArrowUpRight, GripHorizontal, Lock, LockOpen, Plus, Quote, RotateCcw, Sparkles } from 'lucide-react';
@@ -145,7 +146,7 @@ function measureAutoHeight(card: HTMLElement | null): number {
   return height;
 }
 
-export function OverviewPage() {
+export function OverviewPage({ onMini }: { onMini: () => void }) {
   const snap = useDeck();
   const quiet = snap.doc.settings.quiet;
   const locked = snap.editLocked;
@@ -308,6 +309,7 @@ export function OverviewPage() {
 
   return (
     <div className="page overview-page">
+      <QuickActions onMini={onMini} />
       {quiet && (
         <div className="quiet-banner">
           <Sparkles size={14} />

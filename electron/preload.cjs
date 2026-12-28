@@ -14,6 +14,13 @@ const api = {
   radarFetch: (url) => ipcRenderer.invoke('fd:radar-fetch', url),
   saveTextFile: (defaultName, content) => ipcRenderer.invoke('fd:save-file', defaultName, content),
   setWorkspaceCode: (code) => ipcRenderer.invoke('fd:set-workspace-code', code),
+  toggleMiniTimer: () => ipcRenderer.invoke('fd:mini-timer'),
+  setFullscreen: (active) => ipcRenderer.invoke('fd:window-fullscreen', active),
+  onFullscreenChange: (handler) => {
+    const listener = (_event, active) => handler(Boolean(active));
+    ipcRenderer.on('fd:fullscreen-changed', listener);
+    return () => ipcRenderer.removeListener('fd:fullscreen-changed', listener);
+  },
   updateTray: (state) => ipcRenderer.invoke('fd:tray-state', state),
   onCommand: (handler) => {
     if (typeof handler !== 'function') return () => {};

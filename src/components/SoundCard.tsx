@@ -1,3 +1,5 @@
+import { SoundMixerPanel } from './SoundMixerPanel';
+import { getSoundMix } from '../lib/soundMix';
 import { useEffect, useRef } from 'react';
 import { AudioLines, CloudRain, Flame, Moon, Volume1, Volume2, VolumeX, Waves, Wind } from 'lucide-react';
 import { deckStore, useDeck } from '../state/store';
@@ -137,8 +139,8 @@ export function SoundCard() {
             key={id}
             type="button"
             role="radio"
-            aria-checked={settings.sound === id}
-            className={cn('sound-option', settings.sound === id && 'is-active', `sound-${id}`)}
+            aria-checked={!getSoundMix().enabled && settings.sound === id}
+            className={cn('sound-option', !getSoundMix().enabled && settings.sound === id && 'is-active', `sound-${id}`)}
             onClick={() => deckStore.setSound(id)}
           >
             <Icon size={17} />
@@ -147,6 +149,7 @@ export function SoundCard() {
         ))}
       </div>
 
+      <SoundMixerPanel />
       <div className={cn('sound-volume', quiet && 'is-muted')}>
         <VolumeIcon size={17} />
         <input

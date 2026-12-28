@@ -1,3 +1,4 @@
+import { getSoundMix, saveSoundMix, MIX_SOUNDS, type MixSound, type SoundMix } from './soundMix';
 import type { SoundId } from '../types';
 
 type AudioContextCtor = typeof AudioContext;
@@ -289,4 +290,43 @@ class SoundEngine {
   }
 }
 
-export const soundEngine = new SoundEngine();
+class AmbienceMixer {
+  private primary = new SoundEngine();
+  private layers = new Map<MixSound, SoundEngine>();
+  private sound: SoundId = 'silence';
+  private volume = 0.35;
+  private quiet = false;
+  private unlocked = false;
+
+  unlock(): void {
+    this.unlocked = true;
+    this.primary.unlock();
+    for (const layer of this.layers.values()) layer.unlock();
+  }
+  configure(sound: SoundId, volume: number, quiet: boolean): void {
+    this.sound = sound;
+    this.volume = volume;
+    this.quiet = quiet;
+    const mix = getSoundMix();
+    this.primary.configure(mix.enabled ? 'silence' : sound, volume, quiet);
+    const total = Math.max(1, MIX_SOUNDS.reduce((sum, id) => sum + mix.levels[id], 0));
+    for (const id of MIX_SOUNDS) {
+      const level = mix.enabled ? mix.levels[id] : 0;
+      let layer = this.layers.get(id);
+      if (!layer && level > 0) {
+        layer = new SoundEngine();
+        this.layers.set(id, layer);
+        if (this.unlocked) layer.unlock();
+      }
+      layer?.configure(level > 0 ? id : 'silence', volume * level / total, quiet);
+    }
+  }
+  setMix(mix: SoundMix): void {
+    saveSoundMix(mix);
+    this.unlock();
+    this.configure(this.sound, this.volume, this.quiet);
+  }
+  chime(): void { this.primary.chime(); }
+}
+
+export const soundEngine = new AmbienceMixer();

@@ -1,3 +1,6 @@
+import { isAlive } from '../types';
+import { startOfDay } from '../lib/time';
+import { useLanguage } from '../state/language';
 import { Localized } from '../state/language';
 import { ArrowUpRight, Flame, Link2, Timer } from 'lucide-react';
 import { useDeck } from '../state/store';
@@ -7,11 +10,13 @@ import { formatDuration } from '../lib/time';
 import { cn } from './ui';
 
 export function StatsCard() {
+  const { t } = useLanguage();
   const snap = useDeck();
   const ui = useUi();
   const doc = snap.doc;
   const quiet = doc.settings.quiet;
   const today = todayStats(doc, snap.now);
+  const completedToday = Object.values(doc.plan).filter(p => isAlive(p) && p.done && p.updatedAt >= startOfDay(snap.now)).length;
   const series = dailySeries(liveSessions(doc), 7, snap.now);
   const max = Math.max(25, ...series.map((d) => d.minutes));
   const goalShare = Math.min(100, (today.sessions / Math.max(1, doc.settings.dailyGoal)) * 100);
@@ -45,6 +50,7 @@ export function StatsCard() {
         </div>
       </div>
 
+      {!quiet && <div className="stat-row"><span className="stat-label">{t('Завершено задач сегодня')}</span><span className="stat-value">{completedToday}</span></div>}
       <div className="stats-spark">
         <div className="spark-head">
           <span className="eyebrow"><Localized text={"7 дней"} /></span>

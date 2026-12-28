@@ -5,3 +5,6 @@
 @import './styles/extras.css';
 @import './styles/glass.css';
 @import './styles/responsive.css';
+
+@import './styles/focus-screen.css';
+@import './styles/features.css';

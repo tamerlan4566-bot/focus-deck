@@ -1,3 +1,4 @@
+import { AppearanceSettings } from '../components/AppearanceSettings';
 import { Localized } from '../state/language';
 import { useRef, useState } from 'react';
 import { useLanguage, type Language } from '../state/language';
@@ -94,6 +95,7 @@ export function SettingsPage() {
   return (
     <div className="page settings-page">
       <div className="settings-grid">
+        <AppearanceSettings />
         <section className="card settings-card">
           <h2 className="card-title">{t('Язык интерфейса')}</h2>
           <select aria-label={t('Язык интерфейса')} value={language} onChange={e => setLanguage(e.target.value as Language)}>
