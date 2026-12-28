@@ -11,9 +11,9 @@
 | Платформа | Загрузка |
 | --- | --- |
 | Windows x64 | [Установщик](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.4.1/FocusDeck-Setup-1.4.1.exe) · [Portable](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.4.1/FocusDeck-Portable-1.4.1.exe) |
-| Linux x64 | [Последняя доступная Linux-сборка 1.3.0](https://github.com/tamerlan4566-bot/focus-deck/releases/tag/v1.3.0) |
+| Linux x64 | [Debian/Ubuntu](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.4.1/FocusDeck-1.4.1-Linux-x64.deb) · [AppImage](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.4.1/FocusDeck-1.4.1-Linux-x64.AppImage) · [tar.gz](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.4.1/FocusDeck-1.4.1-Linux-x64.tar.gz) |
 
-Linux-сборка 1.4.1 пока отсутствует. На странице релиза 1.3.0 доступны deb для Debian/Ubuntu, AppImage и tar.gz. Контрольные суммы находятся рядом с файлами релиза.
+Контрольные суммы Windows и Linux находятся в [Assets релиза 1.4.1](https://github.com/tamerlan4566-bot/focus-deck/releases/tag/v1.4.1).
 
 ## Возможности
 
