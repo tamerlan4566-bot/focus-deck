@@ -1,7 +1,7 @@
 import type { AppInfo, DesktopCommand, OsKind, RuntimeState, StoredWorkspace, TrayState } from '../types';
 import { detectOsKind } from './downloads';
 
-export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.3.0';
+export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.4.0';
 
 export interface RadarFetchResult {
   ok: boolean;

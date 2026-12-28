@@ -3,19 +3,19 @@
 **Рабочий стол внимания** — нативное десктоп-приложение для Windows и Linux и веб-версия с общей зашифрованной синхронизацией. Тёмная глубокая тема, изумрудный фокус и тёплый янтарный акцент; интерфейс с переключением RU/EN и переводом основных разделов. Открытый код под лицензией [MIT](LICENSE).
 
 - Веб-версия: <https://tamerlan4566-bot.github.io/focus-deck/>
-- **Скачать в один клик (версия 1.3.0):**
-  - Windows x64: [установщик NSIS](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.3.0/FocusDeck-Setup-1.3.0.exe) · [portable](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.3.0/FocusDeck-Portable-1.3.0.exe)
-  - Linux x64: [AppImage](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.3.0/FocusDeck-1.3.0-Linux-x64.AppImage) · [.deb (Debian/Ubuntu)](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.3.0/FocusDeck-1.3.0-Linux-x64.deb) · [.tar.gz](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.3.0/FocusDeck-1.3.0-Linux-x64.tar.gz)
-  - Все файлы и контрольные суммы: [релиз v1.3.0](https://github.com/tamerlan4566-bot/focus-deck/releases/tag/v1.3.0)
+- **Скачать в один клик (версия 1.4.0):**
+  - Windows x64: [установщик NSIS](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.4.0/FocusDeck-Setup-1.4.0.exe) · [portable](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.4.0/FocusDeck-Portable-1.4.0.exe)
+  - Linux x64: [AppImage](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.4.0/FocusDeck-1.4.0-Linux-x64.AppImage) · [.deb (Debian/Ubuntu)](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.4.0/FocusDeck-1.4.0-Linux-x64.deb) · [.tar.gz](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.4.0/FocusDeck-1.4.0-Linux-x64.tar.gz)
+  - Все файлы и контрольные суммы: [релиз v1.4.0](https://github.com/tamerlan4566-bot/focus-deck/releases/tag/v1.4.0)
 - Стек: Electron 45 + React 19 + Vite 8 + TypeScript; общий код интерфейса для десктопа и веба (`src/`)
 - Исходники: <https://github.com/tamerlan4566-bot/focus-deck> · [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Скачать в один клик
 
 - **Из браузера.** Откройте [веб-версию](https://tamerlan4566-bot.github.io/focus-deck/): в верхней панели есть кнопка **«Скачать»**, в «Настройках» — карточка **«Скачать для компьютера»**, в палитре `Ctrl+K` — команда **«Скачать приложение для компьютера»**. Окно загрузки само определяет ОС (Windows → установщик `.exe`, Linux → AppImage) и показывает прямые ссылки на файлы GitHub Releases для Windows x64 и Linux x64.
-- **С GitHub.** На странице [релиза v1.3.0](https://github.com/tamerlan4566-bot/focus-deck/releases/tag/v1.3.0) все пять файлов лежат в разделе **Assets**; ссылки в README и в приложении ведут прямо на файл, поэтому скачивание начинается сразу, без перехода по страницам.
-- **Linux.** Для Ubuntu/Debian рекомендуем пакет `.deb`. Для других дистрибутивов доступен AppImage. `chmod +x FocusDeck-1.3.0-Linux-x64.AppImage && ./FocusDeck-1.3.0-Linux-x64.AppImage` (один файл, без установки и root; если AppImage не запускается, поставьте `libfuse2` или запустите с `--appimage-extract-and-run`). Для Debian/Ubuntu: `sudo apt install ./FocusDeck-1.3.0-Linux-x64.deb`. Либо распакуйте `FocusDeck-1.3.0-Linux-x64.tar.gz` и запустите `focus-deck` из папки.
-- **Windows.** `FocusDeck-Setup-1.3.0.exe` — установщик NSIS (ярлыки в «Пуск» и на рабочем столе, обновление поверх прошлой версии), `FocusDeck-Portable-1.3.0.exe` — запуск без установки. Сборки не подписаны сертификатом издателя, поэтому SmartScreen может попросить подтверждение при первом запуске.
+- **С GitHub.** На странице [релиза v1.4.0](https://github.com/tamerlan4566-bot/focus-deck/releases/tag/v1.4.0) все пять файлов лежат в разделе **Assets**; ссылки в README и в приложении ведут прямо на файл, поэтому скачивание начинается сразу, без перехода по страницам.
+- **Linux.** Для Ubuntu/Debian рекомендуем пакет `.deb`. Для других дистрибутивов доступен AppImage. `chmod +x FocusDeck-1.4.0-Linux-x64.AppImage && ./FocusDeck-1.4.0-Linux-x64.AppImage` (один файл, без установки и root; если AppImage не запускается, поставьте `libfuse2` или запустите с `--appimage-extract-and-run`). Для Debian/Ubuntu: `sudo apt install ./FocusDeck-1.4.0-Linux-x64.deb`. Либо распакуйте `FocusDeck-1.4.0-Linux-x64.tar.gz` и запустите `focus-deck` из папки.
+- **Windows.** `FocusDeck-Setup-1.4.0.exe` — установщик NSIS (ярлыки в «Пуск» и на рабочем столе, обновление поверх прошлой версии), `FocusDeck-Portable-1.4.0.exe` — запуск без установки. Сборки не подписаны сертификатом издателя, поэтому SmartScreen может попросить подтверждение при первом запуске.
 - **Проверка целостности (Linux).** Рядом с релизом лежит `SHA256SUMS-linux.txt`: `sha256sum -c SHA256SUMS-linux.txt`.
 
 
