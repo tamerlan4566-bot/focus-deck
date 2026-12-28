@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react';
 import {
   ArrowUpRight,
+  Code2,
   Database,
   Download,
   FileJson,
+  Github,
   HardDrive,
   KeyRound,
   RefreshCw,
+  Scale,
   ShieldCheck,
   Smartphone,
   Upload,
@@ -17,6 +20,17 @@ import { copyText, useUi } from '../state/ui';
 import { isAlive } from '../types';
 import { openWebWithCode } from '../lib/storage';
 import { timeAgo } from '../lib/time';
+import {
+  CONTRIBUTING_URL,
+  ISSUES_URL,
+  LICENSE_NAME,
+  LICENSE_URL,
+  RELEASES_URL,
+  SECURITY_URL,
+  SOURCE_URL,
+  detectOsKind,
+  recommendedDownloadId,
+} from '../lib/downloads';
 import { ConfirmDialog, Switch, cn } from '../components/ui';
 
 const FOCUS_OPTIONS = [15, 20, 25, 30, 45, 50, 60, 90];
@@ -34,6 +48,7 @@ export function SettingsPage() {
   const code = snap.workspaceCode;
   const pairLink = `${info.webUrl}#pair=${encodeURIComponent(code)}`;
   const isDesktop = info.platform === 'desktop';
+  const preferredDownload = recommendedDownloadId(isDesktop ? info.osKind : detectOsKind());
   const [confirmNew, setConfirmNew] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -241,6 +256,75 @@ export function SettingsPage() {
               ? 'Приложение работает автономно: все данные лежат в SQLite на этом компьютере и доступны без интернета. Приложение открывается в собственном окне и не требует браузера.'
               : 'Веб-версия сохраняет данные в IndexedDB этого браузера и работает офлайн после первого открытия. Установите её как PWA, чтобы запускать с рабочего стола.'}
           </p>
+        </section>
+
+        <section className="card settings-card settings-download-card">
+          <div className="card-head">
+            <div>
+              <div className="eyebrow"><Download size={13} /> Загрузка</div>
+              <h2 className="card-title">Скачать для компьютера</h2>
+            </div>
+            <span className="card-note">{info.version}</span>
+          </div>
+          <p className="settings-lead">
+            Полноценное приложение для Windows и Linux: своё окно, локальная база SQLite, работа без интернета и встроенный
+            браузер. Один клик — прямая загрузка файла с GitHub Releases.
+          </p>
+          <div className="settings-actions">
+            <button type="button" className="btn btn-primary" onClick={ui.openDownload} data-action="open-download">
+              <Download size={15} /> {preferredDownload === 'windows-installer'
+                ? 'Скачать для Windows (.exe)'
+                : preferredDownload === 'linux-appimage'
+                  ? 'Скачать для Linux (AppImage)'
+                  : 'Выбрать файл для своей системы'}
+            </button>
+            <a className="btn btn-ghost" href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
+              <ArrowUpRight size={15} /> Все релизы на GitHub
+            </a>
+          </div>
+          <p className="settings-note">
+            Linux: AppImage (<code>chmod +x</code> и запуск), <code>.deb</code> или <code>.tar.gz</code>. Windows: установщик
+            или portable <code>.exe</code>. Файлы также лежат на странице релизов GitHub.
+          </p>
+        </section>
+
+        <section className="card settings-card settings-opensource-card">
+          <div className="card-head">
+            <div>
+              <div className="eyebrow"><Github size={13} /> Открытый код</div>
+              <h2 className="card-title">Исходный код и безопасность</h2>
+            </div>
+            <span className="card-note">{LICENSE_NAME}</span>
+          </div>
+          <p className="settings-lead">
+            Focus Deck — открытый проект под лицензией {LICENSE_NAME}. Код, сборки и политика безопасности опубликованы на
+            GitHub: можно проверить, как работает приложение, сообщить об уязвимости или предложить улучшение.
+          </p>
+          <div className="opensource-grid">
+            <a className="opensource-link" href={SOURCE_URL} target="_blank" rel="noopener noreferrer" data-link="source">
+              <span className="opensource-icon"><Code2 size={17} /></span>
+              <span><strong>Исходный код</strong><small>github.com/tamerlan4566-bot/focus-deck</small></span>
+              <ArrowUpRight size={15} />
+            </a>
+            <a className="opensource-link" href={LICENSE_URL} target="_blank" rel="noopener noreferrer" data-link="license">
+              <span className="opensource-icon"><Scale size={17} /></span>
+              <span><strong>Лицензия {LICENSE_NAME}</strong><small>свободное использование, изменение и распространение</small></span>
+              <ArrowUpRight size={15} />
+            </a>
+            <a className="opensource-link" href={SECURITY_URL} target="_blank" rel="noopener noreferrer" data-link="security">
+              <span className="opensource-icon"><ShieldCheck size={17} /></span>
+              <span><strong>Политика безопасности</strong><small>как сообщить об уязвимости и что уже защищено</small></span>
+              <ArrowUpRight size={15} />
+            </a>
+            <a className="opensource-link" href={CONTRIBUTING_URL} target="_blank" rel="noopener noreferrer" data-link="contributing">
+              <span className="opensource-icon"><FileJson size={17} /></span>
+              <span><strong>Как помочь проекту</strong><small>сборка из исходников, тесты и пул-реквесты</small></span>
+              <ArrowUpRight size={15} />
+            </a>
+          </div>
+          <div className="about-foot">
+            <ShieldCheck size={14} /> Сообщить о проблеме: <a href={ISSUES_URL} target="_blank" rel="noopener noreferrer">GitHub Issues</a>
+          </div>
         </section>
 
         <section className="card settings-card settings-about-card">

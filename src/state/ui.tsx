@@ -4,12 +4,14 @@ export type Route = 'overview' | 'links' | 'finds' | 'radar' | 'analytics' | 'se
 
 export interface UiContextValue {
   openSync: () => void;
+  openDownload: () => void;
   navigate: (route: Route) => void;
   route: Route;
 }
 
 export const UiContext = createContext<UiContextValue>({
   openSync: () => undefined,
+  openDownload: () => undefined,
   navigate: () => undefined,
   route: 'overview',
 });

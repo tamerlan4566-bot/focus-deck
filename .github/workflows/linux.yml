@@ -1,0 +1,113 @@
+name: Linux desktop build
+
+# Builds Focus Deck for Linux x64 (AppImage, .deb, .tar.gz), runs unit + Electron QA under xvfb
+# and attaches the artifacts to the GitHub Release.
+#
+# Triggers:
+#   - workflow_dispatch (manual run, optional tag input; defaults to v<package.json version>)
+#   - push of a version tag v* (for example v1.3.0)
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to attach the Linux artifacts to (empty = v<package.json version>)'
+        required: false
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    name: Linux x64 build + QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Install Electron / xvfb / packaging prerequisites
+        run: |
+          sudo apt-get update
+          # Base packages keep the same names on Ubuntu 22.04 and 24.04 runners.
+          sudo apt-get install -y --no-install-recommends xvfb fakeroot libnss3 libgbm1 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libxfixes3 libdrm2 libxtst6 libsecret-1-0
+          # The 24.04 "t64" transition renamed several GUI libraries; try the classic name first, then the t64 one.
+          for pkg in libasound2 libatk-bridge2.0-0 libatk1.0-0 libcups2 libgtk-3-0 libpango-1.0-0 libxss1 libfuse2 libayatana-appindicator3-1; do
+            sudo apt-get install -y --no-install-recommends "$pkg" || sudo apt-get install -y --no-install-recommends "${pkg}t64" || echo "optional package $pkg unavailable — skipping"
+          done
+          xvfb-run --help >/dev/null
+
+      - name: Electron QA (source, xvfb)
+        run: |
+          mkdir -p screenshots
+          xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24" node scripts/qa-electron.mjs
+
+      - name: Build Linux packages
+        run: npx electron-builder --linux AppImage deb tar.gz --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Show artifacts
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          ls -lh release/ | sed -n '1,80p'
+          test -f "release/FocusDeck-${VERSION}-Linux-x64.AppImage"
+          test -f "release/FocusDeck-${VERSION}-Linux-x64.deb"
+          test -f "release/FocusDeck-${VERSION}-Linux-x64.tar.gz"
+          (cd release && sha256sum "FocusDeck-${VERSION}-Linux-x64.AppImage" "FocusDeck-${VERSION}-Linux-x64.deb" "FocusDeck-${VERSION}-Linux-x64.tar.gz") | tee release/SHA256SUMS-linux.txt
+
+      - name: Electron QA (packaged linux-unpacked + fuses)
+        env:
+          FD_QA_EXE: release/linux-unpacked/focus-deck
+        run: |
+          ls -la release/linux-unpacked | sed -n '1,40p'
+          mkdir -p screenshots
+          xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24" node scripts/qa-electron.mjs
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            VERSION="$(node -p "require('./package.json').version")"
+            TAG="v${VERSION}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: ${TAG}"
+
+      - name: Upload artifacts to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          gh release view "$TAG" >/dev/null || { echo "Release $TAG не найден — сначала опубликуйте релиз (npm run release)"; exit 1; }
+          gh release upload "$TAG" \
+            "release/FocusDeck-${VERSION}-Linux-x64.AppImage" \
+            "release/FocusDeck-${VERSION}-Linux-x64.deb" \
+            "release/FocusDeck-${VERSION}-Linux-x64.tar.gz" \
+            "release/SHA256SUMS-linux.txt" \
+            --clobber
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")'

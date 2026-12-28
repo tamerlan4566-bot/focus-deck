@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Cloud,
   CloudOff,
+  Download,
   Globe,
   LayoutDashboard,
   Link2,
@@ -21,7 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { deckStore, useDeck } from './state/store';
-import { ROUTE_META, UiContext, type Route } from './state/ui';
+import { ROUTE_META, UiContext, useUi, type Route } from './state/ui';
 import { OverviewPage } from './pages/OverviewPage';
 import { LinksPage } from './pages/LinksPage';
 import { FindsPage } from './pages/FindsPage';
@@ -31,6 +32,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { SyncModal } from './components/SyncModal';
 import { CommandPalette } from './components/CommandPalette';
 import { BrowserWindow } from './components/BrowserWindow';
+import { DownloadModal } from './components/DownloadModal';
 import { LogoMark, cn } from './components/ui';
 import { formatClock } from './lib/time';
 
@@ -113,6 +115,7 @@ function Topbar({
   onToggleSidebar?: () => void;
 }) {
   const snap = useDeck();
+  const ui = useUi();
   const quiet = snap.doc.settings.quiet;
   const locked = snap.editLocked;
   const browserOpen = snap.browser.open;
@@ -153,6 +156,18 @@ function Topbar({
           <span className="topbar-cmd-label">Команды</span>
           <kbd>Ctrl K</kbd>
         </button>
+        {snap.appInfo.platform === 'web' && (
+          <button
+            type="button"
+            className="topbar-download"
+            onClick={ui.openDownload}
+            title="Скачать приложение для Windows или Linux в один клик"
+            aria-label="Скачать приложение"
+          >
+            <Download size={15} />
+            <span className="topbar-download-label">Скачать</span>
+          </button>
+        )}
         <button
           type="button"
           className={cn('topbar-browser', browserOpen && 'is-on')}
@@ -365,6 +380,7 @@ export default function App() {
   const [route, setRoute] = useState<Route>(() => parseHash().route);
   const [syncOpen, setSyncOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
 
@@ -425,10 +441,11 @@ export default function App() {
   }, []);
 
   const openSync = useCallback(() => setSyncOpen(true), []);
+  const openDownload = useCallback(() => setDownloadOpen(true), []);
 
   const ctx = useMemo(
-    () => ({ openSync, navigate, route }),
-    [openSync, navigate, route],
+    () => ({ openSync, openDownload, navigate, route }),
+    [openSync, openDownload, navigate, route],
   );
 
   if (snap.fatalError) return <FatalScreen message={snap.fatalError} />;
@@ -439,7 +456,7 @@ export default function App() {
 
   return (
     <UiContext.Provider value={ctx}>
-      <div className={cn('app', `platform-${snap.appInfo.platform}`, quiet && 'is-quiet', `route-${route}`)}>
+      <div className={cn('app', `platform-${snap.appInfo.platform}`, `os-${snap.appInfo.osKind}`, quiet && 'is-quiet', `route-${route}`)}>
         <div className="app-bg" aria-hidden="true">
           <span className="bg-orb bg-orb-emerald" />
           <span className="bg-orb bg-orb-amber" />
@@ -481,6 +498,7 @@ export default function App() {
         <MobileNav route={route} onNavigate={navigate} />
         <BrowserWindow />
         <SyncModal open={syncOpen} onClose={() => setSyncOpen(false)} onOpenSettings={() => navigate('settings')} />
+        <DownloadModal open={downloadOpen} onClose={() => setDownloadOpen(false)} />
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
         <Toasts />
       </div>

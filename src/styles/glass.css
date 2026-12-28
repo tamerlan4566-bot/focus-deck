@@ -1554,6 +1554,286 @@ body::before {
   }
 }
 
+/* ------------------------------------------------------ 1.3.0: Linux shell */
+
+/* Windows draws its native minimize/maximize/close controls over the top-right 64 px of the
+   hidden title bar, so the desktop topbar reserves 152 px there. On Linux the standard window
+   frame is kept and the topbar must use the full width instead. */
+.platform-desktop.os-linux .topbar-inner {
+  padding-right: 24px;
+}
+
+/* ------------------------------------------------- 1.3.0: one-click downloads */
+
+.topbar-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 99px;
+  border: 1px solid rgba(61, 220, 151, 0.34);
+  background: linear-gradient(180deg, rgba(61, 220, 151, 0.2), rgba(61, 220, 151, 0.07));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 18px -12px rgba(0, 0, 0, 0.65);
+  color: var(--emerald);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex: none;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), transform 0.14s var(--ease);
+}
+
+.topbar-download:hover {
+  border-color: rgba(61, 220, 151, 0.58);
+  background: linear-gradient(180deg, rgba(61, 220, 151, 0.3), rgba(61, 220, 151, 0.12));
+  transform: translateY(-1px);
+}
+
+.topbar-download:active {
+  transform: translateY(0) scale(0.975);
+}
+
+@container topbar (max-width: 1140px) {
+  .topbar-download-label {
+    display: none;
+  }
+  .topbar-download {
+    padding: 0 10px;
+  }
+}
+
+.download-modal .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.download-lead {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.download-lead strong {
+  color: var(--text);
+}
+
+.download-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.download-row-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.download-group-label {
+  margin-top: 4px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.download-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: rgba(4, 9, 8, 0.34);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.16s var(--ease), background 0.16s var(--ease), transform 0.14s var(--ease);
+}
+
+.download-option:hover {
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.04);
+  transform: translateY(-1px);
+}
+
+.download-option.is-recommended {
+  border-color: rgba(61, 220, 151, 0.45);
+  background: linear-gradient(180deg, rgba(61, 220, 151, 0.12), rgba(61, 220, 151, 0.03));
+}
+
+.download-option-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: rgba(61, 220, 151, 0.12);
+  color: var(--emerald);
+}
+
+.download-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.download-option-text strong {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.download-option-text small {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.download-option-text code {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+
+.download-option-badge {
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(61, 220, 151, 0.4);
+  background: rgba(61, 220, 151, 0.14);
+  color: var(--emerald);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.download-hint {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--line);
+  background: rgba(4, 9, 8, 0.25);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.download-hint code {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.download-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 12px;
+}
+
+.download-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.download-links a:hover {
+  color: var(--emerald);
+}
+
+.download-open-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--emerald);
+}
+
+/* ------------------------------------------- 1.3.0: open-source / download cards */
+
+.opensource-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.opensource-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(4, 9, 8, 0.28);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.16s var(--ease), background 0.16s var(--ease);
+}
+
+.opensource-link:hover {
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.opensource-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: rgba(61, 220, 151, 0.1);
+  color: var(--emerald);
+}
+
+.opensource-link > span:nth-child(2) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.opensource-link strong {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.opensource-link small {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.opensource-link > svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.opensource-link:hover > svg {
+  color: var(--emerald);
+}
+
+.about-foot a {
+  color: var(--emerald);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .card:hover,
   .btn-primary:hover:not(:disabled),
@@ -1563,6 +1843,8 @@ body::before {
   .sync-pill:hover,
   .quiet-toggle:hover,
   .topbar-browser:hover,
+  .topbar-download:hover,
+  .download-option:hover,
   .edit-lock:hover,
   .card-drag-handle:hover {
     transform: none;

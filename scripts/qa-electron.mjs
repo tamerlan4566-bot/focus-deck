@@ -14,6 +14,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright-core';
 
 // Tiny "external app" (stand-in for AI Tracker) used to verify the embedded <webview>.
+const IS_WIN = process.platform === 'win32';
+// Local file used only as a "must never be readable by a guest" probe: win.ini on Windows, /etc/hosts on Linux.
+const LOCAL_FILE_URL = IS_WIN ? 'file:///C:/Windows/win.ini' : 'file:///etc/hosts';
+const LOCAL_FILE_SAMPLE = IS_WIN ? '16-bit app support' : 'localhost';
 const APP_PORT = 18321;
 const appServer = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -59,7 +63,7 @@ const browserSite = http.createServer((req, res) => {
       `<!doctype html><html><head><meta charset="utf-8"><title>QA Security</title></head>` +
         `<body style="background:#0f1a17;color:#e8f3ee;font-family:sans-serif;padding:28px">` +
         `<h1 id="browser-heading">QA Security</h1>` +
-        `<a id="file-link" href="file:///C:/Windows/win.ini">Локальный файл</a>` +
+        `<a id="file-link" href="${LOCAL_FILE_URL}">Локальный файл</a>` +
         `</body></html>`,
     );
     return;
@@ -116,7 +120,7 @@ await new Promise((resolve) => httpsSite.listen(HTTPS_PORT, '127.0.0.1', resolve
 
 // Packaged executables can be passed as argv[2] or via FD_QA_EXE (handy on Windows where the path has a space).
 const packagedExe = process.env.FD_QA_EXE || process.argv[2] || '';
-const exe = packagedExe || path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
+const exe = packagedExe || path.join(root, 'node_modules', 'electron', 'dist', IS_WIN ? 'electron.exe' : 'electron');
 const appArgs = packagedExe ? [] : ['.'];
 const profile = path.join(root, '.tmp-electron-profile');
 const qaLogFile = path.join(root, '.tmp-qa-electron-events.jsonl');
@@ -150,7 +154,8 @@ let childExited = true;
 let logs = '';
 function launchApp() {
   childExited = false;
-  child = spawn(exe, [...appArgs, `--remote-debugging-port=${port}`, '--no-sandbox'], {
+  const linuxArgs = IS_WIN ? [] : ['--disable-gpu', '--disable-dev-shm-usage'];
+  child = spawn(exe, [...appArgs, `--remote-debugging-port=${port}`, '--no-sandbox', ...linuxArgs], {
     cwd: root,
     env: { ...process.env, FD_USER_DATA: profile, FD_QA_LOG: qaLogFile, FD_QA_BLOCK_EXTERNAL: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -464,9 +469,9 @@ try {
   log('Embedded window expands to fullscreen and collapses on Escape', fullOn && fullOff);
 
   // Security: a guest webview with a non-http(s) URL must never attach.
-  const injected = await page.evaluate(async () => {
+  const injected = await page.evaluate(async (localFileUrl) => {
     const wv = document.createElement('webview');
-    wv.src = 'file:///C:/Windows/win.ini';
+    wv.src = localFileUrl;
     document.body.appendChild(wv);
     await new Promise((r) => setTimeout(r, 900));
     let attached = false;
@@ -477,7 +482,7 @@ try {
     }
     wv.remove();
     return attached;
-  });
+  }, LOCAL_FILE_URL);
   log('will-attach-webview blocks non-http(s) guests (file://)', injected === false);
 
   await page.screenshot({ path: 'screenshots/electron-external-card.png' });
@@ -528,6 +533,92 @@ try {
     return fn;
   });
   log('Desktop bridge exposes onCommand + updateTray (tray & hotkey)', trayOk === true);
+
+  // ------------------------------------------- 1.3.0 UI: Linux frame, downloads, open source
+  const platformUi = await page.evaluate(() => {
+    const inner = document.querySelector('.topbar-inner');
+    return {
+      cls: document.querySelector('.app')?.className || '',
+      padRight: inner ? getComputedStyle(inner).paddingRight : '',
+      downloadBtn: !!document.querySelector('.topbar-download'),
+    };
+  });
+  const expectedOs = IS_WIN ? 'windows' : 'linux';
+  log(
+    '1.3.0: desktop shell exposes os-* class and reserves topbar space for the platform frame (Windows 152 px overlay / Linux native frame 24 px)',
+    platformUi.cls.includes(`os-${expectedOs}`) &&
+      appInfo.osKind === expectedOs &&
+      (IS_WIN ? platformUi.padRight === '152px' : platformUi.padRight === '24px') &&
+      !platformUi.downloadBtn,
+    `class="${platformUi.cls}" osKind=${appInfo.osKind} padding-right=${platformUi.padRight} topbar-download=${platformUi.downloadBtn}`,
+  );
+
+  await page.evaluate(() => {
+    window.location.hash = '#/settings';
+  });
+  await page.waitForSelector('.settings-download-card', { timeout: 8000 });
+  const settings13 = await page.evaluate(() => ({
+    downloadCard: !!document.querySelector('.settings-download-card'),
+    openCard: !!document.querySelector('.settings-opensource-card'),
+    links: Array.from(document.querySelectorAll('.settings-opensource-card a[data-link]')).map((a) => [a.dataset.link, a.getAttribute('href')]),
+    dlAction: document.querySelector('[data-action="open-download"]')?.textContent?.trim() || '',
+    version: document.querySelector('.settings-card .storage-list')?.textContent || '',
+  }));
+  const linkMap = Object.fromEntries(settings13.links);
+  log(
+    '1.3.0: Settings shows «Скачать для компьютера» and «Открытый код» cards with repo / MIT / SECURITY / CONTRIBUTING links',
+    settings13.downloadCard &&
+      settings13.openCard &&
+      linkMap.source === 'https://github.com/tamerlan4566-bot/focus-deck' &&
+      linkMap.license === 'https://github.com/tamerlan4566-bot/focus-deck/blob/main/LICENSE' &&
+      linkMap.security === 'https://github.com/tamerlan4566-bot/focus-deck/blob/main/SECURITY.md' &&
+      linkMap.contributing === 'https://github.com/tamerlan4566-bot/focus-deck/blob/main/CONTRIBUTING.md',
+    `action="${settings13.dlAction}" links=${Object.keys(linkMap).join(',')}`,
+  );
+
+  await page.click('[data-action="open-download"]');
+  await page.waitForSelector('.download-modal .download-option', { timeout: 4000 });
+  await page.waitForTimeout(300);
+  const dl = await page.evaluate(() => ({
+    options: Array.from(document.querySelectorAll('.download-modal .download-option')).map((a) => ({
+      id: a.dataset.asset,
+      href: a.getAttribute('href'),
+      rel: a.getAttribute('rel'),
+      rec: a.dataset.recommended,
+    })),
+    lead: document.querySelector('.download-modal .download-lead')?.textContent || '',
+    openBadge: document.querySelector('.download-modal .download-open-badge')?.textContent || '',
+  }));
+  await page.screenshot({ path: 'screenshots/electron-download-modal-v13.png' });
+  const recommended = dl.options.filter((o) => o.rec === 'true').map((o) => o.id);
+  log(
+    '1.3.0: download modal lists 5 one-click Windows + Linux assets from GitHub Releases and recommends the right file for this OS',
+    dl.options.length === 5 &&
+      dl.options.every((o) =>
+        o.href.startsWith(`https://github.com/tamerlan4566-bot/focus-deck/releases/download/v${appInfo.version}/`) && o.rel.includes('noopener'),
+      ) &&
+      recommended.join(',') === (IS_WIN ? 'windows-installer' : 'linux-appimage') &&
+      dl.lead.includes(IS_WIN ? 'Windows' : 'Linux') &&
+      dl.openBadge.includes('открытый код'),
+    `recommended=${recommended.join(',')} assets=${dl.options.map((o) => o.id).join(',')}`,
+  );
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  const dlClosed = await page.evaluate(() => !document.querySelector('.download-modal'));
+  log('1.3.0: Escape closes the download modal', dlClosed);
+
+  await page.keyboard.press('Control+K');
+  await page.waitForSelector('.cmd-palette', { timeout: 4000 });
+  await page.keyboard.type('скачать приложение');
+  await page.waitForTimeout(250);
+  const paletteDownload = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('.cmd-item strong'))
+      .map((el) => el.textContent || '')
+      .filter((t) => t.includes('Скачать приложение')),
+  );
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  log('1.3.0: desktop palette hides the web-only «Скачать приложение» command', paletteDownload.length === 0, paletteDownload.join(',') || 'none');
 
   // ------------------------------------------- bookmark import on Links page
   await page.evaluate(() => {
@@ -768,7 +859,7 @@ try {
   );
 
   // Invalid address never reaches the webview.
-  await page.fill('.browser-address', 'file:///C:/Windows/win.ini');
+  await page.fill('.browser-address', LOCAL_FILE_URL);
   await page.press('.browser-address', 'Enter');
   await page.waitForTimeout(300);
   const badAddress = await page.evaluate(() => ({
@@ -1069,14 +1160,24 @@ try {
       hits,
     };
   });
-  log(
-    'Built-in browser window and every toolbar control sit below the 64 px native title-bar strip; hit-testing reaches each control',
-    toolbarGeom.vw === 1366 &&
+  // Windows: the work area on the QA machine is 1366×728 and controls overlay the top-right 152×64 strip.
+  // Linux keeps the native window frame, so there is no overlay zone — only the 64 px layer offset and hit-testing apply.
+  const geometryOk = IS_WIN
+    ? toolbarGeom.vw === 1366 &&
       toolbarGeom.vh === 728 &&
       toolbarGeom.win.top >= 64 &&
       !toolbarGeom.winOverlapsNative &&
       toolbarGeom.overlapping.length === 0 &&
-      toolbarGeom.hits.every((h) => h.hitSelf),
+      toolbarGeom.hits.every((h) => h.hitSelf)
+    : toolbarGeom.vw >= 1020 &&
+      toolbarGeom.vh >= 700 &&
+      toolbarGeom.win.top >= 64 &&
+      toolbarGeom.hits.every((h) => h.hitSelf);
+  log(
+    IS_WIN
+      ? 'Built-in browser window and every toolbar control sit below the 64 px native title-bar strip; hit-testing reaches each control'
+      : 'Linux: built-in browser window sits below the 64 px topbar (native frame) and hit-testing reaches every toolbar control',
+    geometryOk,
     `viewport=${toolbarGeom.vw}x${toolbarGeom.vh} win.top=${Math.round(toolbarGeom.win.top)} overlapping=${toolbarGeom.overlapping.join(',') || 'none'} hits=${toolbarGeom.hits.map((h) => (h.hitSelf ? 'ok' : `bad:${h.sel}→${h.hit}`)).join(' ')}`,
   );
 
@@ -1214,6 +1315,108 @@ try {
     `result=${notif} events=${permEvents.map((e) => `${e.event}:${e.permission}:${e.allowed}`).join(',') || 'none'}`,
   );
 
+  // 1.3.0: shell session permission handler denies notifications and screen capture. The preload bridge
+  // never reaches sub-frames, so only the main frame of the shell window can call IPC handlers.
+  const shellPermMark = readQaEvents().length;
+  const shellPerm = await page2.evaluate(async () => {
+    const notif = await new Promise((resolve) => {
+      let done = false;
+      const fin = (v) => {
+        if (!done) {
+          done = true;
+          resolve(v);
+        }
+      };
+      setTimeout(() => fin('timeout'), 4000);
+      try {
+        Notification.requestPermission().then(fin).catch((e) => fin('error:' + ((e && e.message) || e)));
+      } catch (e) {
+        fin('throw:' + ((e && e.message) || e));
+      }
+    });
+    const hasDisplayApi = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+    let display = 'no-api';
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      try {
+        stream.getTracks().forEach((t) => t.stop());
+      } catch {
+        // ignore
+      }
+      display = 'allowed';
+    } catch (e) {
+      display = 'rejected:' + ((e && e.name) || 'error');
+    }
+    return { notif, display, hasDisplayApi };
+  });
+  await page2.waitForTimeout(300);
+  const shellPermEvents = readQaEvents().slice(shellPermMark).filter((e) => e.event === 'shell-permission-request');
+  log(
+    '1.3.0: app shell session denies notifications and screen capture (only clipboard-sanitized-write is allowed)',
+    shellPerm.notif === 'denied' &&
+      shellPerm.hasDisplayApi &&
+      shellPerm.display.startsWith('rejected:') &&
+      shellPermEvents.some((e) => e.allowed === false),
+    `notif=${shellPerm.notif} display=${shellPerm.display} events=${shellPermEvents.map((e) => `${e.permission}:${e.allowed}`).join(',') || 'none'}`,
+  );
+
+  const frameBridge = await page2.evaluate(() => {
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;left:-9999px;top:0;width:10px;height:10px';
+    document.body.appendChild(f);
+    const out = { bridge: typeof (f.contentWindow && f.contentWindow.focusDeck) };
+    f.remove();
+    return out;
+  });
+  log(
+    '1.3.0: sub-frames of the shell window never receive the window.focusDeck bridge (IPC handlers only accept the main frame)',
+    frameBridge.bridge === 'undefined',
+    `iframe bridge=${frameBridge.bridge}`,
+  );
+
+  // Guests can never capture the screen either, and their sub-frames cannot load file://.
+  const guestDisplay = await guestEval(`new Promise(function (resolve) {
+    var done = false;
+    var fin = function (v) { if (!done) { done = true; resolve(v); } };
+    setTimeout(function () { fin('timeout'); }, 4000);
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { fin('no-api'); return; }
+      navigator.mediaDevices.getDisplayMedia({ video: true }).then(function (s) {
+        try { s.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        fin('allowed');
+      }, function (e) { fin('rejected:' + ((e && e.name) || 'error')); });
+    } catch (e) { fin('throw:' + ((e && e.message) || e)); }
+  })`);
+  log('1.3.0: guest page screen capture is denied', guestDisplay.startsWith('rejected:'), `getDisplayMedia=${guestDisplay}`);
+
+  const guestFrameMark = readQaEvents().length;
+  const guestFrame = await guestEval(`new Promise(function (resolve) {
+    var fileFrame = document.createElement('iframe');
+    fileFrame.src = ${JSON.stringify(LOCAL_FILE_URL)};
+    fileFrame.style.cssText = 'position:fixed;left:-9999px;width:10px;height:10px';
+    document.body.appendChild(fileFrame);
+    var customFrame = document.createElement('iframe');
+    customFrame.src = 'evil-scheme://focus-deck-probe';
+    customFrame.style.cssText = 'position:fixed;left:-9999px;width:10px;height:10px';
+    document.body.appendChild(customFrame);
+    setTimeout(function () {
+      var fileEmpty = false;
+      try {
+        fileEmpty = !fileFrame.contentDocument || !fileFrame.contentDocument.body || fileFrame.contentDocument.body.textContent.trim() === '';
+      } catch (e) { fileEmpty = true; }
+      resolve({ fileEmpty: fileEmpty, fileSrc: fileFrame.src, customSrc: customFrame.src });
+    }, 1000);
+  })`);
+  await page2.waitForTimeout(300);
+  const guestFrameEvents = readQaEvents().slice(guestFrameMark);
+  const fileEvent = guestFrameEvents.find((e) => e.event === 'guest-request-blocked' && e.url === LOCAL_FILE_URL);
+  const customEvent = guestFrameEvents.find((e) => e.event === 'guest-frame-navigate-blocked' && String(e.url || '').startsWith('evil-scheme:'));
+  log(
+    '1.3.0: guest sub-frames cannot load file:// (empty frame) or navigate to a foreign scheme (blocked by will-frame-navigate)',
+    guestFrame.fileEmpty && guestFrame.fileSrc === LOCAL_FILE_URL && !!customEvent,
+    `fileEmpty=${guestFrame.fileEmpty} fileEvent=${fileEvent ? fileEvent.event : 'none'} customEvent=${customEvent ? customEvent.event + ':' + customEvent.url : 'none'}`,
+  );
+
   // A link to file:// inside a guest does not leave the page (Chromium refuses local resources from http).
   await guestEval(`(function () { document.getElementById('file-link').click(); return 'clicked'; })()`);
   await page2.waitForTimeout(700);
@@ -1227,15 +1430,15 @@ try {
   // Injected <webview> elements: bad scheme refused before attach, hostile attributes stripped.
   // The injected webview carries allowpopups so the guest window.open path can be exercised too.
   const injectMark = readQaEvents().length;
-  await page2.evaluate((origin) => {
+  await page2.evaluate(({ origin, localFileUrl }) => {
     const bad = document.createElement('webview');
     bad.id = 'qa-bad-webview';
-    bad.setAttribute('src', 'file:///C:/Windows/win.ini');
+    bad.setAttribute('src', localFileUrl);
     document.body.appendChild(bad);
     const evil = document.createElement('webview');
     evil.id = 'qa-evil-webview';
     evil.setAttribute('src', `${origin}/popup-page`);
-    evil.setAttribute('preload', 'file:///C:/Windows/win.ini');
+    evil.setAttribute('preload', localFileUrl);
     evil.setAttribute('nodeintegration', '');
     evil.setAttribute('webviewtag', '');
     evil.setAttribute('allowrunninginsecurecontent', '');
@@ -1243,7 +1446,7 @@ try {
     evil.setAttribute('allowpopups', '');
     evil.style.cssText = 'position:fixed;left:8px;top:8px;width:360px;height:180px;z-index:9999';
     document.body.appendChild(evil);
-  }, BROWSER_ORIGIN);
+  }, { origin: BROWSER_ORIGIN, localFileUrl: LOCAL_FILE_URL });
   let popupGuest = null;
   for (let i = 0; i < 16 && !popupGuest; i++) {
     await page2.waitForTimeout(400);
@@ -1270,7 +1473,7 @@ try {
   const evilGuests = injectEvents.filter((e) => e.event === 'guest-created');
   log(
     'Injected <webview> elements are policed: a file:// src is refused before attach; hostile attributes + partition are stripped',
-    blockedBad.some((e) => e.src === 'file:///C:/Windows/win.ini') &&
+    blockedBad.some((e) => e.src === LOCAL_FILE_URL) &&
       !!attachEvil &&
       attachEvil.partition === 'persist:focus-apps' &&
       attachEvil.preload === null &&
@@ -1298,10 +1501,10 @@ try {
   // Programmatic webview.loadURL('file://…') bypasses will-navigate; the session-level file protocol
   // handler must prevent the guest from reading local files.
   const fileLoadMark = readQaEvents().length;
-  const fileLoad = await page2.evaluate(async () => {
+  const fileLoad = await page2.evaluate(async (localFileUrl) => {
     const wv = document.querySelector('.browser-layer webview.browser-view');
     try {
-      await Promise.race([wv.loadURL('file:///C:/Windows/win.ini'), new Promise((r) => setTimeout(() => r('timeout'), 3000))]);
+      await Promise.race([wv.loadURL(localFileUrl), new Promise((r) => setTimeout(() => r('timeout'), 3000))]);
     } catch {
       // a rejected load is fine too
     }
@@ -1311,11 +1514,11 @@ try {
     } catch (e) {
       return 'probe-error: ' + String((e && e.message) || e);
     }
-  });
+  }, LOCAL_FILE_URL);
   const fileBlocked = readQaEvents().slice(fileLoadMark).filter((e) => e.event === 'guest-request-blocked' && e.scheme === 'file');
   log(
-    'Programmatic webview.loadURL(file:///C:/Windows/win.ini) cannot read local files: the app session answers with a 403 block page',
-    fileBlocked.some((e) => e.url === 'file:///C:/Windows/win.ini') && !fileLoad.includes('[fonts]') && !fileLoad.includes('16-bit app support') && fileLoad.includes('Локальные файлы недоступны'),
+    'Programmatic webview.loadURL(file://…) cannot read local files: the app session answers with a 403 block page',
+    fileBlocked.some((e) => e.url === LOCAL_FILE_URL) && !fileLoad.includes(LOCAL_FILE_SAMPLE) && fileLoad.includes('Локальные файлы недоступны'),
     `blocked=${fileBlocked.map((e) => e.url).join(',')} body="${fileLoad.slice(0, 46)}…"`,
   );
 

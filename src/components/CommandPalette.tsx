@@ -188,6 +188,19 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           deckStore.goBrowserHome();
         }),
       },
+      ...(snap.appInfo.platform === 'web'
+        ? [
+            {
+              id: 'download-app',
+              group: 'Приложение',
+              label: 'Скачать приложение для компьютера',
+              hint: 'Windows и Linux · один клик с GitHub',
+              keywords: 'download скачать установить windows linux appimage deb exe приложение',
+              icon: <Download size={16} />,
+              run: go(() => ui.openDownload()),
+            },
+          ]
+        : []),
     ];
 
     // built-in browser history (only shown while searching)
@@ -268,7 +281,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     }
 
     return items;
-  }, [snap.doc, snap.timer.running, snap.timer.mode, snap.embeddedAppId, snap.editLocked, snap.browser.open, snap.browserHistory, ui, onClose]);
+  }, [snap.doc, snap.timer.running, snap.timer.mode, snap.embeddedAppId, snap.editLocked, snap.browser.open, snap.browserHistory, snap.appInfo.platform, ui, onClose]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

@@ -95,7 +95,8 @@ export interface DeckSnapshot {
 const PLACEHOLDER_INFO: AppInfo = {
   platform: 'web',
   os: 'web',
-  version: '1.0.0',
+  osKind: 'unknown',
+  version: '1.3.0',
   storageKind: 'IndexedDB',
   webUrl: 'https://tamerlan4566-bot.github.io/focus-deck/',
 };

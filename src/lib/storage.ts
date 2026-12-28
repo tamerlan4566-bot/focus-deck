@@ -1,6 +1,7 @@
-import type { AppInfo, DesktopCommand, RuntimeState, StoredWorkspace, TrayState } from '../types';
+import type { AppInfo, DesktopCommand, OsKind, RuntimeState, StoredWorkspace, TrayState } from '../types';
+import { detectOsKind } from './downloads';
 
-export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.2.1';
+export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.3.0';
 
 export interface RadarFetchResult {
   ok: boolean;
@@ -11,7 +12,7 @@ export interface RadarFetchResult {
 
 export interface DesktopBridge {
   isDesktop: true;
-  getAppInfo(): Promise<{ os: string; version: string; dbPath: string; webUrl: string }>;
+  getAppInfo(): Promise<{ os: string; osKind: OsKind; version: string; dbPath: string; webUrl: string }>;
   loadWorkspace(): Promise<StoredWorkspace | null>;
   saveWorkspace(record: StoredWorkspace): Promise<void>;
   loadRuntime(): Promise<RuntimeState | null>;
@@ -119,6 +120,7 @@ export async function getAppInfo(): Promise<AppInfo> {
     return {
       platform: 'desktop',
       os: info.os,
+      osKind: info.osKind || 'unknown',
       version: info.version,
       dbPath: info.dbPath,
       storageKind: 'SQLite (node:sqlite, WAL)',
@@ -129,6 +131,7 @@ export async function getAppInfo(): Promise<AppInfo> {
   return {
     platform: 'web',
     os: typeof navigator !== 'undefined' ? navigator.platform : 'web',
+    osKind: detectOsKind(),
     version: APP_VERSION,
     storageKind: kind === 'idb' ? 'IndexedDB' : 'localStorage',
     webUrl: currentWebUrl(),

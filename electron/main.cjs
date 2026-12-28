@@ -5,10 +5,19 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { DatabaseSync } = require('node:sqlite');
+const policy = require('./policy.cjs');
 
 const PUBLIC_WEB_URL = 'https://tamerlan4566-bot.github.io/focus-deck/';
 const DEV_URL = process.env.FD_DEV_URL || '';
 const APP_NAME = 'Focus Deck';
+const APP_PARTITION = 'persist:focus-apps';
+const IS_WIN32 = process.platform === 'win32';
+const IS_LINUX = process.platform === 'linux';
+// Renderer requests are accepted only from the main frame of the main shell window.
+const shellContents = new WeakSet();
+const isHttpUrl = policy.isHttpUrl;
+const isAllowedPairUrl = policy.isAllowedPairUrl;
+const safeFileName = policy.safeFileName;
 
 app.setName(APP_NAME);
 if (process.platform === 'win32') app.setAppUserModelId('app.focusdeck.desktop');
@@ -64,6 +73,7 @@ function openDatabase() {
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = NORMAL;
     PRAGMA busy_timeout = 4000;
+    PRAGMA trusted_schema = OFF;
     CREATE TABLE IF NOT EXISTS kv (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,
@@ -94,31 +104,33 @@ function kvSet(key, value) {
 
 // ------------------------------------------------------------------- helpers
 
-function isHttpUrl(value) {
-  if (typeof value !== 'string') return false;
-  try {
-    const u = new URL(value);
-    return u.protocol === 'http:' || u.protocol === 'https:';
-  } catch {
-    return false;
+/** Reads at most `maxBytes` of a fetch response body; larger pages are rejected instead of buffered. */
+async function readBodyLimited(res, maxBytes) {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      try {
+        await reader.cancel();
+      } catch {
+        // ignore cancel errors
+      }
+      throw new Error('Страница слишком большая для снимка (больше 3 МБ)');
+    }
+    chunks.push(value);
   }
-}
-
-function isAllowedPairUrl(value) {
-  if (typeof value !== 'string') return false;
-  try {
-    const u = new URL(value);
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
-    if (u.protocol === 'http:') return u.hostname === '127.0.0.1' || u.hostname === 'localhost';
-    return u.hostname === 'tamerlan4566-bot.github.io' || u.hostname === 'github.com' || u.hostname.endsWith('.github.io');
-  } catch {
-    return false;
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
   }
-}
-
-function safeFileName(name, fallback) {
-  const base = typeof name === 'string' ? path.basename(name).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').trim() : '';
-  return base || fallback;
+  return new TextDecoder('utf-8').decode(merged);
 }
 
 // ------------------------------------------------------------- tray & hotkeys
@@ -206,48 +218,79 @@ function createTray() {
 
 // ----------------------------------------------------------------------- ipc
 
+/** True only for IPC calls coming from the main frame of the app shell window. */
+function isTrustedSender(event) {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  const wc = mainWindow.webContents;
+  if (!wc || event.sender !== wc) return false;
+  try {
+    const frame = event.senderFrame;
+    return !!frame && frame === wc.mainFrame;
+  } catch {
+    return false;
+  }
+}
+
+/** Registers an IPC handler that rejects calls from guests, sub-frames or any other webContents. */
+function handleTrusted(channel, handler) {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!isTrustedSender(event)) {
+      let frameUrl = '';
+      try {
+        frameUrl = event.senderFrame ? event.senderFrame.url : '';
+      } catch {
+        // frame may already be gone
+      }
+      qaLog('ipc-rejected', { channel, frameUrl });
+      throw new Error('Запрос отклонён: недоверенный источник');
+    }
+    return handler(event, ...args);
+  });
+}
+
 function registerIpc() {
-  ipcMain.handle('fd:app-info', () => ({
-    os: `${process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'macOS' : 'Linux'} ${process.arch}`,
+  handleTrusted('fd:app-info', () => ({
+    os: `${IS_WIN32 ? 'Windows' : process.platform === 'darwin' ? 'macOS' : 'Linux'} ${process.arch}`,
+    osKind: policy.osKind(process.platform),
     version: app.getVersion(),
     dbPath,
     webUrl: PUBLIC_WEB_URL,
   }));
 
-  ipcMain.handle('fd:load-workspace', () => {
+  handleTrusted('fd:load-workspace', () => {
     const record = kvGet('workspace');
     if (!record || typeof record !== 'object' || !record.doc || !record.workspaceCode) return null;
     return record;
   });
 
-  ipcMain.handle('fd:save-workspace', (_event, record) => {
+  handleTrusted('fd:save-workspace', (_event, record) => {
     if (!record || typeof record !== 'object' || !record.doc || typeof record.workspaceCode !== 'string') {
       throw new Error('Некорректная запись рабочего пространства');
     }
     kvSet('workspace', record);
   });
 
-  ipcMain.handle('fd:load-runtime', () => {
+  handleTrusted('fd:load-runtime', () => {
     const runtime = kvGet('runtime');
     return runtime && typeof runtime === 'object' ? runtime : null;
   });
 
-  ipcMain.handle('fd:save-runtime', (_event, runtime) => {
+  handleTrusted('fd:save-runtime', (_event, runtime) => {
     if (!runtime || typeof runtime !== 'object') return;
     kvSet('runtime', runtime);
   });
 
-  ipcMain.handle('fd:open-external', async (_event, url) => {
+  handleTrusted('fd:open-external', async (_event, url) => {
     if (!isHttpUrl(url)) throw new Error('Разрешены только http(s)-ссылки');
     await openExternalUrl(url);
   });
 
-  ipcMain.handle('fd:open-web-pair', async (_event, url) => {
+  handleTrusted('fd:open-web-pair', async (_event, url) => {
     if (!isAllowedPairUrl(url)) throw new Error('Недопустимый адрес веб-версии');
     await shell.openExternal(url);
   });
 
-  ipcMain.handle('fd:radar-fetch', async (_event, url) => {
+  handleTrusted('fd:radar-fetch', async (_event, url) => {
     if (!isHttpUrl(url)) throw new Error('Нужна корректная http(s)-ссылка');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 14000);
@@ -256,7 +299,7 @@ function registerIpc() {
         redirect: 'follow',
         signal: controller.signal,
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) FocusDeck/1.0 Safari/537.36',
+          'User-Agent': `Mozilla/5.0 (${IS_WIN32 ? 'Windows NT 10.0; Win64; x64' : IS_LINUX ? 'X11; Linux x86_64' : 'Macintosh; Intel Mac OS X 10_15_7'}) AppleWebKit/537.36 (KHTML, like Gecko) FocusDeck/${app.getVersion()} Safari/537.36`,
           Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
           'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8',
         },
@@ -267,11 +310,12 @@ function registerIpc() {
       }
       const length = Number(res.headers.get('content-length') || 0);
       if (length > 3_000_000) throw new Error('Страница слишком большая для снимка (больше 3 МБ)');
-      const text = await res.text();
+      // The size cap is enforced while streaming too: chunked responses without Content-Length cannot exhaust memory.
+      const text = await readBodyLimited(res, 3_000_000);
       return {
         ok: res.ok,
         status: res.status,
-        text: text.slice(0, 3_000_000),
+        text,
         finalUrl: res.url || url,
       };
     } catch (err) {
@@ -282,7 +326,7 @@ function registerIpc() {
     }
   });
 
-  ipcMain.handle('fd:save-file', async (_event, defaultName, content) => {
+  handleTrusted('fd:save-file', async (_event, defaultName, content) => {
     if (typeof content !== 'string') throw new Error('Некорректное содержимое файла');
     const fallback = 'focus-deck-export.txt';
     const safeName = safeFileName(defaultName, fallback);
@@ -299,13 +343,13 @@ function registerIpc() {
     return { saved: true, path: result.filePath };
   });
 
-  ipcMain.handle('fd:set-workspace-code', (_event, code) => {
+  handleTrusted('fd:set-workspace-code', (_event, code) => {
     if (typeof code !== 'string') return;
     currentWorkspaceCode = code;
     kvSet('meta.workspaceCode', code);
   });
 
-  ipcMain.handle('fd:tray-state', (_event, state) => {
+  handleTrusted('fd:tray-state', (_event, state) => {
     if (!state || typeof state !== 'object') return;
     applyTrayState(state);
   });
@@ -316,8 +360,12 @@ function registerIpc() {
 function createWindow() {
   nativeTheme.themeSource = 'dark';
 
-  const iconPath = path.join(__dirname, '..', 'build-assets', 'icon.ico');
-  mainWindow = new BrowserWindow({
+  // Windows uses the native controls overlay (drawn over the top 64 px, top-right corner).
+  // Linux keeps the standard window frame so every desktop environment draws its own title bar.
+  const iconPath = IS_WIN32
+    ? path.join(__dirname, '..', 'build-assets', 'icon.ico')
+    : path.join(__dirname, '..', 'dist', 'icons', 'icon-512.png');
+  const windowOptions = {
     width: 1460,
     height: 940,
     minWidth: 1020,
@@ -326,12 +374,6 @@ function createWindow() {
     title: APP_NAME,
     backgroundColor: '#060a09',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: '#080d0c',
-      symbolColor: '#b6c7c1',
-      height: 64,
-    },
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -339,10 +381,21 @@ function createWindow() {
       sandbox: true,
       webSecurity: true,
       spellcheck: false,
+      navigateOnDragDrop: false,
       // Connected apps are embedded through a hardened <webview> (see will-attach-webview).
       webviewTag: true,
     },
-  });
+  };
+  if (IS_WIN32) {
+    windowOptions.titleBarStyle = 'hidden';
+    windowOptions.titleBarOverlay = {
+      color: '#080d0c',
+      symbolColor: '#b6c7c1',
+      height: 64,
+    };
+  }
+  mainWindow = new BrowserWindow(windowOptions);
+  shellContents.add(mainWindow.webContents);
 
   Menu.setApplicationMenu(null);
 
@@ -352,11 +405,14 @@ function createWindow() {
 
   const distIndex = path.join(__dirname, '..', 'dist', 'index.html');
   const devUrl = DEV_URL || (!app.isPackaged && !fs.existsSync(distIndex) ? 'http://127.0.0.1:5173' : '');
-  if (devUrl) {
-    mainWindow.loadURL(devUrl);
-  } else {
-    mainWindow.loadURL(pathToFileURL(distIndex).toString());
-  }
+  const shellUrl = devUrl || pathToFileURL(distIndex).toString();
+  const isShellLocation = (url) => {
+    if (typeof url !== 'string') return false;
+    if (url === shellUrl) return true;
+    if (url.startsWith(`${shellUrl}#`) || url.startsWith(`${shellUrl}?`)) return true;
+    return !!devUrl && url.startsWith(`${devUrl}/`);
+  };
+  mainWindow.loadURL(shellUrl);
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     qaLog('window-popup', { url });
@@ -365,12 +421,16 @@ function createWindow() {
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    const current = mainWindow.webContents.getURL();
-    if (url === current) return;
-    if (devUrl && url.startsWith(devUrl)) return;
+    if (isShellLocation(url)) return;
     event.preventDefault();
     qaLog('window-navigate-blocked', { url });
-    if (isHttpUrl(url) && url !== current) void openExternalUrl(url).catch(() => {});
+    if (isHttpUrl(url)) void openExternalUrl(url).catch(() => {});
+  });
+
+  mainWindow.webContents.on('will-redirect', (event, url) => {
+    if (isShellLocation(url)) return;
+    event.preventDefault();
+    qaLog('window-redirect-blocked', { url });
   });
 
   // Embedded external apps: only http(s), always sandboxed, no preload, dedicated persistent session.
@@ -416,8 +476,6 @@ function createWindow() {
 
 // ------------------------------------------------------ embedded app hardening
 
-const APP_PARTITION = 'persist:focus-apps';
-
 function hardenGuest(contents) {
   qaLog('guest-created', { id: contents.id, appPartition: !!appSession && contents.session === appSession });
   // External pages open new windows in the system browser; never as extra Electron windows.
@@ -441,6 +499,12 @@ function hardenGuest(contents) {
       event.preventDefault();
     }
   });
+  // Sub-frames (iframes inside a guest page) may only use http(s) or inert in-memory schemes.
+  contents.on('will-frame-navigate', (details) => {
+    if (policy.isAllowedGuestFrameNavigation(details.url, details.isMainFrame)) return;
+    qaLog('guest-frame-navigate-blocked', { url: details.url, isMainFrame: !!details.isMainFrame });
+    details.preventDefault();
+  });
 }
 
 function setupAppSession() {
@@ -454,6 +518,38 @@ function setupAppSession() {
     callback(ok);
   });
   ses.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
+  // Hardware (USB / HID / Bluetooth / serial), screen capture and other device-level grants are never given.
+  try {
+    ses.setDevicePermissionHandler(() => false);
+  } catch (err) {
+    qaLog('guest-device-policy-error', { message: String((err && err.message) || err) });
+  }
+  try {
+    ses.setDisplayMediaRequestHandler((_request, callback) => callback({}));
+  } catch (err) {
+    qaLog('guest-display-media-policy-error', { message: String((err && err.message) || err) });
+  }
+  // Defense in depth at the network layer: only web-style schemes may be requested from a guest.
+  // file:// stays with the protocol handler below so the guest gets a readable 403 page instead of a network error.
+  ses.webRequest.onBeforeRequest((details, callback) => {
+    let parsed = null;
+    try {
+      parsed = new URL(details.url);
+    } catch {
+      parsed = null;
+    }
+    if (!parsed) {
+      qaLog('guest-request-blocked', { url: details.url, scheme: 'invalid', source: 'webRequest' });
+      callback({ cancel: true });
+      return;
+    }
+    if (parsed.protocol === 'file:' || policy.isAllowedGuestRequest(details.url)) {
+      callback({});
+      return;
+    }
+    qaLog('guest-request-blocked', { url: details.url, scheme: parsed.protocol.replace(':', ''), source: 'webRequest' });
+    callback({ cancel: true });
+  });
   // file:// is disabled for the embedded-app session: even a programmatic webview.loadURL('file://…')
   // from the app renderer (which bypasses will-navigate) cannot read local files in a guest.
   try {
@@ -466,6 +562,28 @@ function setupAppSession() {
     });
   } catch (err) {
     qaLog('guest-protocol-error', { message: String((err && err.message) || err) });
+  }
+}
+
+/** The app shell (local file or dev server) gets no device access, no screen capture and only clipboard writes. */
+function setupShellSession() {
+  const ses = session.defaultSession;
+  const allowed = new Set(['clipboard-sanitized-write']);
+  ses.setPermissionRequestHandler((_wc, permission, callback) => {
+    const ok = allowed.has(permission);
+    qaLog('shell-permission-request', { permission, allowed: ok });
+    callback(ok);
+  });
+  ses.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
+  try {
+    ses.setDevicePermissionHandler(() => false);
+  } catch (err) {
+    qaLog('shell-device-policy-error', { message: String((err && err.message) || err) });
+  }
+  try {
+    ses.setDisplayMediaRequestHandler((_request, callback) => callback({}));
+  } catch (err) {
+    qaLog('shell-display-media-policy-error', { message: String((err && err.message) || err) });
   }
 }
 
@@ -507,9 +625,19 @@ if (!gotLock) {
       return;
     }
     registerIpc();
+    setupShellSession();
     setupAppSession();
     app.on('web-contents-created', (_event, contents) => {
-      if (contents.getType() === 'webview') hardenGuest(contents);
+      if (contents.getType() === 'webview') {
+        hardenGuest(contents);
+        return;
+      }
+      // Only the main shell window may host <webview> tags; every other webContents is denied.
+      contents.on('will-attach-webview', (event, _webPreferences, params) => {
+        if (shellContents.has(contents)) return;
+        qaLog('webview-blocked', { src: String((params && params.src) || ''), source: 'untrusted-contents' });
+        event.preventDefault();
+      });
     });
     createWindow();
     createTray();

@@ -149,7 +149,20 @@ async function main() {
 
   // ------------------------------------------------------------- source -> main
   const sourceFiles = [];
-  for (const entry of ['package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts', 'index.html', '.gitignore', 'README.md']) {
+  const rootFiles = [
+    'package.json',
+    'package-lock.json',
+    'tsconfig.json',
+    'vite.config.ts',
+    'index.html',
+    '.gitignore',
+    'README.md',
+    'LICENSE',
+    'SECURITY.md',
+    'CHANGELOG.md',
+    'CONTRIBUTING.md',
+  ];
+  for (const entry of rootFiles) {
     try {
       await fs.access(path.join(ROOT, entry));
       sourceFiles.push({ full: path.join(ROOT, entry), rel: entry });
@@ -157,7 +170,7 @@ async function main() {
       // optional file
     }
   }
-  for (const dir of ['src', 'electron', 'public', 'scripts', 'build-assets']) {
+  for (const dir of ['src', 'electron', 'public', 'scripts', 'build-assets', '.github']) {
     for (const f of await walk(path.join(ROOT, dir))) {
       if (f.rel.includes('.tmp-')) continue;
       sourceFiles.push({ full: f.full, rel: `${dir}/${f.rel}` });

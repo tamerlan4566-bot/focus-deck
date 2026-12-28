@@ -234,9 +234,13 @@ export interface StoredWorkspace {
   savedAt: number;
 }
 
+export type OsKind = 'windows' | 'linux' | 'macos' | 'android' | 'ios' | 'unknown';
+
 export interface AppInfo {
   platform: 'desktop' | 'web';
   os: string;
+  /** Normalised OS family: drives platform-specific chrome (Linux window frame) and download suggestions. */
+  osKind: OsKind;
   version: string;
   dbPath?: string;
   storageKind: string;

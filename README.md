@@ -1,11 +1,22 @@
 # Focus Deck
 
-**Рабочий стол внимания** — нативное десктоп-приложение и веб-версия с общей зашифрованной синхронизацией. Тёмная глубокая тема, изумрудный фокус и тёплый янтарный акцент; интерфейс полностью на русском языке.
+**Рабочий стол внимания** — нативное десктоп-приложение для Windows и Linux и веб-версия с общей зашифрованной синхронизацией. Тёмная глубокая тема, изумрудный фокус и тёплый янтарный акцент; интерфейс полностью на русском языке. Открытый код под лицензией [MIT](LICENSE).
 
 - Веб-версия: <https://tamerlan4566-bot.github.io/focus-deck/>
-- Десктоп (Windows x64): [установщик NSIS](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.2.1/FocusDeck-Setup-1.2.1.exe) · [portable](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.2.1/FocusDeck-Portable-1.2.1.exe) · [релиз v1.2.1](https://github.com/tamerlan4566-bot/focus-deck/releases/tag/v1.2.1)
+- **Скачать в один клик (версия 1.3.0):**
+  - Windows x64: [установщик NSIS](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.3.0/FocusDeck-Setup-1.3.0.exe) · [portable](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.3.0/FocusDeck-Portable-1.3.0.exe)
+  - Linux x64: [AppImage](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.3.0/FocusDeck-1.3.0-Linux-x64.AppImage) · [.deb (Debian/Ubuntu)](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.3.0/FocusDeck-1.3.0-Linux-x64.deb) · [.tar.gz](https://github.com/tamerlan4566-bot/focus-deck/releases/download/v1.3.0/FocusDeck-1.3.0-Linux-x64.tar.gz)
+  - Все файлы и контрольные суммы: [релиз v1.3.0](https://github.com/tamerlan4566-bot/focus-deck/releases/tag/v1.3.0)
 - Стек: Electron 45 + React 19 + Vite 8 + TypeScript; общий код интерфейса для десктопа и веба (`src/`)
-- Исходники: <https://github.com/tamerlan4566-bot/focus-deck>
+- Исходники: <https://github.com/tamerlan4566-bot/focus-deck> · [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
+
+## Скачать в один клик
+
+- **Из браузера.** Откройте [веб-версию](https://tamerlan4566-bot.github.io/focus-deck/): в верхней панели есть кнопка **«Скачать»**, в «Настройках» — карточка **«Скачать для компьютера»**, в палитре `Ctrl+K` — команда **«Скачать приложение для компьютера»**. Окно загрузки само определяет ОС (Windows → установщик `.exe`, Linux → AppImage) и показывает прямые ссылки на файлы GitHub Releases для Windows x64 и Linux x64.
+- **С GitHub.** На странице [релиза v1.3.0](https://github.com/tamerlan4566-bot/focus-deck/releases/tag/v1.3.0) все пять файлов лежат в разделе **Assets**; ссылки в README и в приложении ведут прямо на файл, поэтому скачивание начинается сразу, без перехода по страницам.
+- **Linux.** `chmod +x FocusDeck-1.3.0-Linux-x64.AppImage && ./FocusDeck-1.3.0-Linux-x64.AppImage` (один файл, без установки и root; если AppImage не запускается, поставьте `libfuse2` или запустите с `--appimage-extract-and-run`). Для Debian/Ubuntu: `sudo apt install ./FocusDeck-1.3.0-Linux-x64.deb`. Либо распакуйте `FocusDeck-1.3.0-Linux-x64.tar.gz` и запустите `focus-deck` из папки.
+- **Windows.** `FocusDeck-Setup-1.3.0.exe` — установщик NSIS (ярлыки в «Пуск» и на рабочем столе, обновление поверх прошлой версии), `FocusDeck-Portable-1.3.0.exe` — запуск без установки. Сборки не подписаны сертификатом издателя, поэтому SmartScreen может попросить подтверждение при первом запуске.
+- **Проверка целостности (Linux).** Рядом с релизом лежит `SHA256SUMS-linux.txt`: `sha256sum -c SHA256SUMS-linux.txt`.
 
 ## Что внутри
 
@@ -18,11 +29,13 @@
 | **Находки** | Архив-витрина в виде карточек: цитата-комментарий, источник, теги, тема, связи с другими находками, счётчик упоминаний, редактор и детальный просмотр |
 | **Радар** | Наблюдение за страницами (v0.1): ручной и автоматический снимок текста страницы, SHA-256 отпечаток, журнал изменений, статусы и периодичность. Определение изменений работает, пока приложение открыто; фоновый краулер и мгновенные уведомления — следующий шаг |
 | **Аналитика** | Внимание по доменам и темам, минуты фокуса по дням за 7 / 30 / 90 дней, топ ссылок, средняя длительность сессии, активные дни. Без оценок и блокировок: только факты |
-| **Настройки** | Длительности таймера, цель сессий, автостарт, тихий режим, внешнее приложение, резервные копии JSON (импорт/экспорт), синхронизация, сведения о хранилище и архитектуре |
+| **Настройки** | Длительности таймера, цель сессий, автостарт, тихий режим, внешнее приложение, резервные копии JSON (импорт/экспорт), синхронизация, сведения о хранилище и архитектуре; в веб-версии — карточки **«Скачать для компьютера»** (Windows / Linux в один клик) и **«Открытый код»** (репозиторий, лицензия MIT, политика безопасности, участие) |
 
 **Тихий режим** приглушает звук и уведомления, скрывает числовые метрики и гасит свечения — интерфейс остаётся спокойным и без давления.
 
-**Палитра команд `Ctrl+K`** (кнопка «Команды» в верхней панели): переходы по разделам, старт/пауза/сброс таймера и смена режима, тихий режим, выбор звука, синхронизация, экспорт резервной копии и CSV, открытие подключённых приложений (в том числе во встроенном браузере), быстрый запуск ссылок, **замок правки**, открытие встроенного браузера и его история — с клавиатуры (`↑` `↓` `Enter`, `Esc`).
+**Палитра команд `Ctrl+K`** (кнопка «Команды» в верхней панели): переходы по разделам, старт/пауза/сброс таймера и смена режима, тихий режим, выбор звука, синхронизация, экспорт резервной копии и CSV, открытие подключённых приложений (в том числе во встроенном браузере), быстрый запуск ссылок, **замок правки**, открытие встроенного браузера и его история, в веб-версии — **«Скачать приложение для компьютера»** — с клавиатуры (`↑` `↓` `Enter`, `Esc`).
+
+**Платформы (1.3.0).** Windows x64 (установщик NSIS и portable) и Linux x64 (AppImage, `.deb`, `.tar.gz`), плюс веб-версия (PWA). На Windows окно без браузерной рамки с собственной верхней панелью и местом под системные кнопки; на Linux сохраняется нативная рамка окна, а верхняя панель занимает всю ширину (`.platform-desktop.os-linux`). ОС определяется в `fd:app-info` (`osKind`) и в браузере по `user-agent`.
 
 **Внешний вид (1.2.x).** Сдержанная «стеклянная» глубина в духе Apple: полупрозрачные панели с мягким размытием, слоистые тени и внутренние блики, живые акценты на изумрудном и янтарном, плавные переходы и отзывчивая реакция кнопок (в 1.2.1 переходы и нажатия стали мягче и быстрее); уважается `prefers-reduced-motion`.
 
@@ -69,20 +82,23 @@ src/
     bookmarks.ts         парсер HTML-экспорта закладок браузеров (Netscape Bookmark File)
     layout.ts            раскладка обзора: 12-колоночная сетка, перемещение, изменение размера, сброс
     browser.ts           встроенный браузер: разбор адреса, стек навигации, история, восстановление сессии
+    downloads.ts         ссылки на релизные файлы Windows/Linux, определение ОС, рекомендуемая сборка
   state/store.tsx        единый стор: состояние, действия, таймер, синхронизация, подключённые приложения, замок правки, браузер
-  components/            ExternalAppCard, EmbeddedAppWindow (<webview>/iframe), BrowserWindow (встроенный браузер), CommandPalette (Ctrl+K) и др.
+  components/            ExternalAppCard, EmbeddedAppWindow (<webview>/iframe), BrowserWindow (встроенный браузер), DownloadModal (окно загрузки), CommandPalette (Ctrl+K) и др.
   pages/                 Обзор, Ссылки, Находки, Радар, Аналитика, Настройки
   styles/                дизайн-система, glass.css (стекло и глубина), адаптивность
 electron/
-  main.cjs               окно без браузерной рамки, SQLite (node:sqlite, WAL), IPC, трей, горячая клавиша, защита <webview>
+  main.cjs               окно (Windows — без рамки, Linux — нативная рамка), SQLite (node:sqlite, WAL), IPC, трей, горячая клавиша, защита <webview>
   preload.cjs            мост window.focusDeck (contextIsolation, sandbox): хранилище, трей, команды
+  policy.cjs             чистые функции политики безопасности (URL, схемы гостя, имена файлов, osKind) + тесты в src/lib/policy.test.ts
 public/                  favicon, manifest, service worker, иконки
-scripts/                 генерация иконок, QA-скриншоты, E2E-синхронизация, деплой
+scripts/                 генерация иконок, QA-скриншоты и проверки (включая qa-electron.mjs, qa-v13-web.mjs), E2E-синхронизация, деплой, релиз
+.github/workflows/       linux.yml — сборка AppImage/.deb/.tar.gz + Electron-QA под xvfb и загрузка файлов в релиз
 ```
 
 ### Хранение
 
-- **Десктоп.** Локальная база SQLite `%APPDATA%/Focus Deck/focusdeck.sqlite` (таблица `kv`, режим WAL; имя каталога задаётся `app.setName('Focus Deck')`, поэтому путь с пробелом). Окно работает с `contextIsolation`, `sandbox` и строгим CSP; переходы по внешним ссылкам открываются в системном браузере. Установщик ставит приложение в `%LOCALAPPDATA%/Programs/Focus Deck/`.
+- **Десктоп.** Локальная база SQLite `%APPDATA%/Focus Deck/focusdeck.sqlite` на Windows и `~/.config/Focus Deck/focusdeck.sqlite` на Linux (таблица `kv`, режим WAL; имя каталога задаётся `app.setName('Focus Deck')`, поэтому путь с пробелом). Окно работает с `contextIsolation`, `sandbox` и строгим CSP; переходы по внешним ссылкам открываются в системном браузере. Установщик ставит приложение в `%LOCALAPPDATA%/Programs/Focus Deck/`. На Linux `.deb` создаёт ярлык в меню приложений (`focus-deck`, категория Utility), AppImage и `.tar.gz` запускаются как есть; `webview` и `file://`-политика одинаковы на обеих ОС.
 - **Веб.** IndexedDB (с резервным вариантом на `localStorage`). После первого открытия service worker кеширует оболочку, поэтому приложение запускается и без сети.
 - **Локальное состояние устройства** (`runtime`: раскладка обзора, замок правки, открытое окно браузера, стек навигации и история браузера) хранится отдельно от синхронизируемого документа — в SQLite на десктопе и в IndexedDB в вебе.
 
@@ -104,11 +120,16 @@ scripts/                 генерация иконок, QA-скриншоты,
   - удаляет `preload` и принудительно выставляет `nodeIntegration=false`, `nodeIntegrationInSubFrames=false`, `nodeIntegrationInWorker=false`, `contextIsolation=true`, `sandbox=true`, `webSecurity=true`, `allowRunningInsecureContent=false`, `webviewTag=false`, `spellcheck=false`, `navigateOnDragDrop=false`;
   - закрепляет партицию `persist:focus-apps` (в `webPreferences.partition` и в `params`), поэтому даже внедрённый в страницу `<webview partition="persist:evil">` попадает в изолированную сессию приложения.
 - **Гостевые `webContents`.** `setWindowOpenHandler` всегда возвращает `deny`: http(s)-адрес открывается в системном браузере, остальное отбрасывается. `will-navigate` и `will-redirect` (то, что сообщает Electron) не пропускают не-http(s) адреса. Два важных факта из измерений: Electron не испускает `will-navigate` для `location.href='about:blank'` из скрипта и для программного `webContents.loadURL()`, а Chromium сам не пускает http(s)-страницу по ссылке `file://`. Поэтому настоящая защита от локальных файлов — на уровне сессии: `persist:focus-apps` регистрирует обработчик схемы `file`, который отвечает `403` «Локальные файлы недоступны во встроенных приложениях» (проверено и для `webview.loadURL('file:///C:/Windows/win.ini')`). У штатного `<webview>` нет атрибута `allowpopups`, поэтому `window.open` блокируется ещё до обработчиков; если атрибут кто-то добавит, `setWindowOpenHandler` всё равно вернёт `deny` и отправит http(s)-адрес в системный браузер.
-- **Разрешения.** В сессии `persist:focus-apps` разрешены только `clipboard-sanitized-write` и `fullscreen`; уведомления, камера, микрофон, геолокация и остальное отклоняются.
+- **Разрешения.** В сессии `persist:focus-apps` разрешены только `clipboard-sanitized-write` и `fullscreen`; уведомления, камера, микрофон, геолокация и остальное отклоняются. У сессии оболочки (`defaultSession`) разрешён только `clipboard-sanitized-write`. В обеих сессиях `setDevicePermissionHandler` всегда возвращает `false` (USB, HID, Bluetooth, Serial), а `setDisplayMediaRequestHandler` всегда отказывает в захвате экрана.
+- **Сетевой уровень гостя (1.3.0).** `webRequest.onBeforeRequest` в `persist:focus-apps` пропускает только `http:`, `https:`, `ws:`, `wss:`, `data:`, `blob:`, `about:` и `file:` (последний перехватывается обработчиком схемы и отвечает `403`); любой другой запрос отменяется с событием `guest-request-blocked`. Навигация подфреймов гостя дополнительно ограничена `will-frame-navigate`: главный фрейм — только `http(s)`, подфреймы — `http(s)`, `about:`, `data:`, `blob:`. Редиректы главного окна за пределы локального интерфейса блокируются (`will-redirect` → `window-redirect-blocked`). Создать `<webview>` может только главное окно: `web-contents-created` отклоняет `will-attach-webview` у любого другого `webContents`.
+- **IPC (1.3.0).** Все обработчики `fd:*` зарегистрированы через `handleTrusted`: вызов принимается, только если `event.sender` — главное окно, а `event.senderFrame` — его главный фрейм. Вызовы из подфреймов и гостевых страниц отклоняются (промис отклоняется) с записью `ipc-rejected` в QA-журнал. Preload-мост `window.focusDeck` и так не попадает в гостей и подфреймы.
 - **Сертификаты.** `certificate-error` всегда вызывает `preventDefault()` и `callback(false)`: недействительные, просроченные и самоподписанные сертификаты не принимаются ни оболочкой, ни гостевыми страницами. Встроенный браузер показывает экран ошибки с «Повторить» и «Открыть во внешнем браузере».
+- **Сборки (1.3.0).** Фузы Electron применяются при упаковке: `runAsNode: false`, `enableNodeOptionsEnvironmentVariable: false`, `enableNodeCliInspectArguments: false`, `enableCookieEncryption: true`, `enableEmbeddedAsarIntegrityValidation: true`, `onlyLoadAppFromAsar: true`. Приложение нельзя запустить как Node (`ELECTRON_RUN_AS_NODE`), подсунуть `NODE_OPTIONS` или отладчик `--inspect`, а код грузится только из целостного `app.asar`. Проверяется чтением фузов из собранного exe.
+- **Данные (1.3.0).** SQLite открывается с `PRAGMA trusted_schema = OFF`; «Радар» ограничивает размер ответа 3 МБ и при потоковом чтении (`readBodyLimited`, chunked-ответы), таймаут 14 с; имена файлов экспорта очищаются от путей и зарезервированных символов (`safeFileName`); в `index.html` добавлен `<meta name="referrer" content="no-referrer">`. Чистые правила вынесены в `electron/policy.cjs` и покрыты `src/lib/policy.test.ts`.
 - **Веб.** `iframe` с `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"` (без `allow-top-navigation`), `referrerpolicy="no-referrer"`, `allow="clipboard-write; fullscreen"`; строгий CSP страницы разрешает фреймы только по `http:` / `https:`. Ограничения встраивания (`X-Frame-Options`, `frame-ancestors`) и 12-секундный таймаут описаны в разделе «Встроенный браузер».
 - **Правило «только http / https»** проверяется в форме, в сторе и в главном процессе Electron: мост `fd:open-external`, белый список `fd:open-web-pair` и `will-attach-webview`.
-- **Диагностика QA (не влияет на обычный запуск).** Только при заданных переменных окружения: `FD_QA_LOG=<файл>` дописывает структурные JSON-события (`webview-attach`, `webview-blocked`, `guest-created`, `guest-popup`, `guest-navigate-blocked`, `guest-redirect-blocked`, `guest-request-blocked`, `permission-request`, `certificate-error`, `window-popup`, `window-navigate-blocked`, `external-open`), а `FD_QA_BLOCK_EXTERNAL=1` вместо запуска настоящего браузера пишет событие `external-open` с `blockedInQa: true`. В обычном запуске эти переменные не задаются.
+- **Диагностика QA (не влияет на обычный запуск).** Только при заданных переменных окружения: `FD_QA_LOG=<файл>` дописывает структурные JSON-события (`webview-attach`, `webview-blocked`, `guest-created`, `guest-popup`, `guest-navigate-blocked`, `guest-redirect-blocked`, `guest-request-blocked`, `guest-frame-navigate-blocked`, `ipc-rejected`, `permission-request`, `shell-permission-request`, `certificate-error`, `window-popup`, `window-navigate-blocked`, `window-redirect-blocked`, `external-open`), а `FD_QA_BLOCK_EXTERNAL=1` вместо запуска настоящего браузера пишет событие `external-open` с `blockedInQa: true`. В обычном запуске эти переменные не задаются.
+- **Как сообщить об уязвимости.** См. [SECURITY.md](SECURITY.md).
 
 ### Приватность и ограничения
 
@@ -124,12 +145,14 @@ npm install            # зависимости (Electron при необход�
 npm run dev            # Vite-сервер для разработки (http://127.0.0.1:5173)
 npm run build          # tsc --noEmit + production-сборка в dist/
 npm run preview        # предпросмотр собранного веба
-npm test               # unit-тесты (CRDT, крипто, аналитика, экспорт)
+npm test               # unit-тесты (CRDT, крипто, аналитика, экспорт, политика безопасности, ссылки загрузок)
 npm run icons          # перегенерировать иконки из SVG (sharp + png-to-ico)
 npm run start          # запустить Electron с собранным dist/ (npm run build заранее)
 npm run desktop        # build + запуск Electron
-npm run dist           # установщик NSIS + portable в release/
-npm run dist:dir       # распакованная сборка (быстрая проверка)
+npm run dist           # Windows: установщик NSIS + portable в release/
+npm run dist:dir       # распакованная сборка Windows (быстрая проверка)
+npm run dist:linux     # Linux x64: AppImage + .deb + .tar.gz в release/ (нужен Linux; в CI — .github/workflows/linux.yml)
+npm run release        # GitHub Release v<версия>: заметки + Windows-ассеты (Linux-ассеты прикладывает CI)
 npm run deploy         # публикация на GitHub (main + gh-pages, GitHub Pages)
 ```
 
@@ -137,21 +160,25 @@ npm run deploy         # публикация на GitHub (main + gh-pages, GitH
 
 - `node scripts/qa-shot.mjs` — скриншоты всех страниц в десктопном и мобильном размерах (нужен запущенный preview и Chrome).
 - `node scripts/qa-sync.mjs` — E2E-сценарий двух устройств: создание ссылки, подключение по коду, конкурентные правки, офлайн-правка и переподключение, перезагрузка, удаление.
-- `node scripts/qa-electron.mjs [путь-к-exe]` (или переменная `FD_QA_EXE=путь`) — запуск Electron-оболочки (исходной, `release/win-unpacked`, установленной или portable) с изолированным профилем: мост `window.focusDeck`, SQLite, HLC-штампы, синхронизация, встроенное окно `<webview>` с локальным тестовым приложением (загрузка, перезагрузка, полный экран, блокировка `file://`-гостей), палитра `Ctrl+K`, мост трея, импорт закладок; изменение размера карточек клавиатурой и мышью, перетаскивание с индикатором, сохранение раскладки в SQLite и после перезагрузки/перезапуска приложения, замок правки (ручки, блокировка правок в «Ссылках», сохранение); встроенный браузер в `<webview>` (адресная строка, переход по ссылке внутри страницы, назад/вперёд, перезагрузка, серверный редирект, история с реальными названиями страниц, восстановление сессии, стека и истории после настоящего перезапуска приложения). Для 1.2.1 добавлены проверки политики `<webview>` через журнал `will-attach-webview` / гостевых событий, геометрии и hit-testing панели браузера ниже 64 px, полноэкранного режима, кнопки «Перейти», изоляции гостя (нет Node.js и моста), `window.open` (включая внедрённый `<webview allowpopups>`), отказа в уведомлениях, блокировки `file://` (ссылка в гостевой странице и программный `loadURL`), самоподписанного HTTPS с отказом и восстановлением. Всего 72 проверки.
+- `node scripts/qa-electron.mjs [путь-к-exe]` (или переменная `FD_QA_EXE=путь`) — запуск Electron-оболочки (исходной, `release/win-unpacked`, `release/linux-unpacked/focus-deck`, установленной или portable) с изолированным профилем: мост `window.focusDeck`, SQLite, HLC-штампы, синхронизация, встроенное окно `<webview>` с локальным тестовым приложением (загрузка, перезагрузка, полный экран, блокировка `file://`-гостей), палитра `Ctrl+K`, мост трея, импорт закладок; изменение размера карточек клавиатурой и мышью, перетаскивание с индикатором, сохранение раскладки в SQLite и после перезагрузки/перезапуска приложения, замок правки (ручки, блокировка правок в «Ссылках», сохранение); встроенный браузер в `<webview>` (адресная строка, переход по ссылке внутри страницы, назад/вперёд, перезагрузка, серверный редирект, история с реальными названиями страниц, восстановление сессии, стека и истории после настоящего перезапуска приложения). Для 1.2.1 добавлены проверки политики `<webview>` через журнал `will-attach-webview` / гостевых событий, геометрии и hit-testing панели браузера, полноэкранного режима, кнопки «Перейти», изоляции гостя (нет Node.js и моста), `window.open` (включая внедрённый `<webview allowpopups>`), отказа в уведомлениях, блокировки `file://` (ссылка в гостевой странице и программный `loadURL`), самоподписанного HTTPS с отказом и восстановлением. Для 1.3.0 добавлены: `osKind` и класс `os-*` оболочки (Windows — отступ 152 px под кнопки окна, Linux — нативная рамка и 24 px), карточки загрузки и открытого кода в «Настройках», окно загрузки (5 файлов, рекомендация по ОС), скрытая на десктопе кнопка скачивания и команда палитры; отказ уведомлений и захвата экрана в сессии оболочки, отсутствие моста в подфреймах, отказ захвата экрана гостю, блокировка `file://` и чужой схемы в подфреймах гостя. Скрипт кроссплатформенный: на Linux берёт `node_modules/electron/dist/electron` (или `FD_QA_EXE`), проверяет `/etc/hosts` вместо `win.ini` и запускается в CI через `xvfb-run`. Всего 81 проверка (72 из 1.2.1 + 9 новых).
+- `node scripts/qa-v13-web.mjs` — веб-функции 1.3.0 на локальном preview: CSP и `<meta name="referrer" content="no-referrer">`, версия service worker `focus-deck-v1.3.0`; кнопка «Скачать» в верхней панели веб-версии и класс `os-windows` / `os-linux` / `os-android`; окно загрузки — 5 файлов с прямыми ссылками GitHub Releases (`target="_blank"`, `noopener noreferrer`), рекомендация установщика для Windows и AppImage для Linux, нейтральное сообщение для Android, ссылки на репозиторий и релизы; карточки «Скачать для компьютера» и «Открытый код» в «Настройках» (репозиторий, MIT, SECURITY, CONTRIBUTING); команда палитры «Скачать приложение для компьютера»; вёрстка на мобильном 390×844 без горизонтальной прокрутки; отсутствие ошибок CSP.
 - `node scripts/qa-web-features.mjs` — веб-функции 1.1.0 и 1.2.1 на локальном preview: CSP `frame-src`, iframe-встраивание и переключение приложений, сайт с `X-Frame-Options: DENY`, сворачивание блока, палитра команд (навигация, старт и пауза таймера), импорт закладок и сохранение после перезагрузки, шесть атмосфер звука (включая «Костёр», «Ветер», «Океан») и кнопка «Быстрый старт».
 - `node scripts/qa-v12-web.mjs` — веб-функции 1.2.x на локальном preview: ручки и изменение размера карточек (клавиатура, края, угол), перетаскивание, сохранение раскладки и замка в IndexedDB, блокировка правок при закрытом замке, встроенный браузер в `<iframe>`: адресная строка, навигация, перезагрузка, история, домашняя страница, точный набор `sandbox`-токенов и `referrerpolicy`, `X-Frame-Options: DENY` и CSP `frame-ancestors 'none'` без запросов подресурсов (0 beacon-запросов) с постоянной подсказкой «открыть во вкладке», blocked top-navigation, серверный редирект внутри фрейма, 12-секундный таймаут с экраном ошибки, «Повторить» и восстановлением, заголовки истории из адреса, палитра команд.
 - `node scripts/qa-public.mjs` — проверка опубликованного сайта (service worker, офлайн-перезагрузка) и связка «десктоп ↔ публичный веб» по `#pair=КОД`.
-- `npm test` — unit-тесты, включая `src/lib/layout.test.ts` на семантику `minH` (округление к шагу 8 px, границы 160…1400, `0` = авто, отсутствие «пола» ниже собственной высоты).
+- `npm test` — unit-тесты (10 файлов, 92 теста), включая `src/lib/layout.test.ts` на семантику `minH`, `src/lib/policy.test.ts` (схемы гостя, подфреймы, URL-политика, `osKind`, `safeFileName`) и `src/lib/downloads.test.ts` (имена файлов Windows/Linux, определение ОС по UA, рекомендуемая сборка).
 - `node scripts/make-icons.mjs` — иконки `public/icons/*`, `build-assets/icon.ico`.
 
 ## Деплой
 
-`scripts/deploy-github.mjs` читает токен GitHub из диспетчера учётных данных Windows (цель `git:https://github.com`) или из `GITHUB_TOKEN`, создаёт репозиторий при необходимости, публикует исходники в `main`, собранный `dist/` — в `gh-pages`, включает GitHub Pages и ждёт окончания сборки. Токен не печатается и не сохраняется в файлы.
+`scripts/deploy-github.mjs` читает токен GitHub из диспетчера учётных данных Windows (цель `git:https://github.com`) или из `GITHUB_TOKEN`, создаёт репозиторий при необходимости, публикует исходники в `main` (включая `LICENSE`, `SECURITY.md`, `CHANGELOG.md`, `CONTRIBUTING.md` и `.github/`), собранный `dist/` — в `gh-pages`, включает GitHub Pages и ждёт окончания сборки. Токен не печатается и не сохраняется в файлы.
 
-`npm run release` (`scripts/publish-release.mjs`) после `npm run dist` берёт версию из `package.json`, создаёт или обновляет GitHub Release `v<версия>` (сейчас `v1.2.1`) и прикладывает установщик, его `.blockmap` и portable-сборку из `release/`. Если релиз и ассеты уже существуют, они заменяются (старый ассет удаляется и загружается заново), поэтому повторный запуск безопасен.
+`npm run release` (`scripts/publish-release.mjs`) после `npm run dist` берёт версию из `package.json`, создаёт или обновляет GitHub Release `v<версия>` (сейчас `v1.3.0`) с заметками и таблицей загрузок и прикладывает установщик, его `.blockmap` и portable-сборку из `release/`. Если релиз и ассеты уже существуют, они заменяются (старый ассет удаляется и загружается заново), поэтому повторный запуск безопасен.
+
+**Linux-сборки.** `.github/workflows/linux.yml` запускается вручную (`workflow_dispatch`, вход `tag`, по умолчанию `v<версия>`) или пушем тега `v*`. На `ubuntu-latest` он ставит зависимости, запускает `npm ci`, `npm test`, `npm run build`, Electron-QA исходников под `xvfb-run` (1600×1200×24), собирает `electron-builder --linux AppImage deb tar.gz --x64`, проверяет наличие `FocusDeck-<версия>-Linux-x64.{AppImage,deb,tar.gz}`, считает `SHA256SUMS-linux.txt`, прогоняет Electron-QA уже упакованного `release/linux-unpacked/focus-deck` и прикладывает артефакты к релизу через `gh release upload`. Перед запуском релиз `v<версия>` должен уже существовать.
 
 ## Следующие шаги
 
 - Радар: фоновый краулер (десктоп — служба/расписание), сравнение diff по абзацам, web-push уведомления.
 - Экспорт находок в Markdown, печать/шеринг карточек.
+- Подпись Windows-сборок сертификатом издателя (чтобы убрать предупреждение SmartScreen) и Linux-пакетов (GPG/репозиторий).
 - Опциональный собственный релей (self-hosted MQTT) для тех, кому публичный брокер не подходит.
