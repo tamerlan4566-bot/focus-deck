@@ -1,3 +1,4 @@
+import { useLanguage } from '../state/language';
 import { useMemo } from 'react';
 import { ArrowUpRight, Download, Github, ShieldCheck } from 'lucide-react';
 import { Modal, cn } from './ui';
@@ -17,6 +18,7 @@ import {
  * Detects the visitor's OS and marks the recommended file (Windows → installer, Debian/Ubuntu → .deb, other Linux → AppImage).
  */
 export function DownloadModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t, language } = useLanguage();
   const osKind = useMemo(() => detectOsKind(), []);
   const recommended = recommendedDownloadId(osKind);
   const assets = useMemo(() => downloadAssets(), []);
@@ -26,20 +28,20 @@ export function DownloadModal({ open, onClose }: { open: boolean; onClose: () =>
     <Modal
       open={open}
       onClose={onClose}
-      title="Скачать Focus Deck"
-      eyebrow={`Загрузка · версия ${APP_VERSION}`}
+      title={t("Скачать Focus Deck")}
+      eyebrow={`${t("Загрузка")} · ${APP_VERSION}`}
       size="lg"
       className="download-modal"
     >
       <p className="download-lead">
         {recommended ? (
           <>
-            Похоже, у вас <strong>{OS_LABELS[osKind]}</strong>. {osKind === 'linux' ? 'Для Ubuntu и Debian доступен .deb, для остальных дистрибутивов — AppImage.' : 'Рекомендуем отмеченный файл.'}{' '}
+            {t("Похоже, у вас")} <strong>{OS_LABELS[osKind]}</strong>. {osKind === 'linux' ? t('Для Ubuntu и Debian доступен .deb, для остальных дистрибутивов — AppImage.') : t('Рекомендуем отмеченный файл.')}{' '}
           </>
         ) : (
-          <>Автоматически определить систему не удалось — выберите подходящий файл ниже. </>
+          <>{t("Автоматически определить систему не удалось — выберите подходящий файл ниже.")} </>
         )}
-        Один клик открывает прямую загрузку с GitHub Releases.
+        {t("Один клик открывает прямую загрузку с GitHub Releases.")}
       </p>
 
       <div className="download-list">
@@ -61,11 +63,11 @@ export function DownloadModal({ open, onClose }: { open: boolean; onClose: () =>
               >
                 <span className="download-option-icon"><Download size={18} /></span>
                 <span className="download-option-text">
-                  <strong>{asset.title}</strong>
-                  <small>{asset.note}</small>
+                  <strong>{t(asset.title)}</strong>
+                  <small>{t(asset.note)}</small>
                   <code>{asset.file}</code>
                 </span>
-                {isRecommended && <span className="download-option-badge">рекомендуем</span>}
+                {isRecommended && <span className="download-option-badge">{t("рекомендуем")}</span>}
               </a>
             </div>
           );
@@ -80,12 +82,12 @@ export function DownloadModal({ open, onClose }: { open: boolean; onClose: () =>
 
       <div className="download-links">
         <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer" data-link="source">
-          <Github size={15} /> Исходный код · {LICENSE_NAME}
+          <Github size={15} /> {t("Исходный код")} · {LICENSE_NAME}
         </a>
         <a href={RELEASES_URL} target="_blank" rel="noopener noreferrer" data-link="releases">
           <ArrowUpRight size={15} /> Все релизы на GitHub
         </a>
-        <span className="download-open-badge"><ShieldCheck size={14} /> открытый код</span>
+        <span className="download-open-badge"><ShieldCheck size={14} /> {t("Открытый код")}</span>
       </div>
     </Modal>
   );

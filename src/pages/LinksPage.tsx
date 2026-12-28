@@ -1,3 +1,4 @@
+import { Localized } from '../state/language';
 import { useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
@@ -206,9 +207,9 @@ export function LinksPage() {
           </div>
           <div className="toolbar-actions">
             <select className="select-compact" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Сортировка">
-              <option value="updated">Сначала обновлённые</option>
-              <option value="progress">По прогрессу</option>
-              <option value="title">По названию</option>
+              <option value="updated"><Localized text={"Сначала обновлённые"} /></option>
+              <option value="progress"><Localized text={"По прогрессу"} /></option>
+              <option value="title"><Localized text={"По названию"} /></option>
             </select>
             <input
               ref={bookmarkInputRef}
@@ -236,7 +237,7 @@ export function LinksPage() {
               <Download size={15} /> CSV
             </button>
             <button type="button" className="btn btn-primary" onClick={openNew} disabled={locked} title={locked ? LOCK_HINT : undefined}>
-              {locked ? <Lock size={16} /> : <Plus size={17} />} Добавить ссылку
+              {locked ? <Lock size={16} /> : <Plus size={17} />} <Localized text={"Добавить ссылку"} />
             </button>
           </div>
         </div>
@@ -258,9 +259,9 @@ export function LinksPage() {
             ))}
           </div>
           <div className="filter-topic">
-            <span className="filter-label">Тема</span>
+            <span className="filter-label"><Localized text={"Тема"} /></span>
             <select value={topicFilter} onChange={(e) => setTopicFilter(e.target.value)} aria-label="Фильтр по теме">
-              <option value="all">Все темы</option>
+              <option value="all"><Localized text={"Все темы"} /></option>
               {topics.map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}
@@ -271,11 +272,11 @@ export function LinksPage() {
 
       <div className="list-summary">
         <span>
-          Показано <strong>{filtered.length}</strong> из {all.length} · в работе {activeCount} · средний прогресс {totalProgress}%
+          <Localized text={"Показано"} /> <strong>{filtered.length}</strong> <Localized text={"из"} /> {all.length} <Localized text={"· в работе"} /> {activeCount} <Localized text={"· средний прогресс"} /> {totalProgress}%
         </span>
         {hasFilters && (
           <button type="button" className="link-btn" onClick={resetFilters}>
-            Сбросить фильтры <X size={13} />
+            <Localized text={"Сбросить фильтры"} /> <X size={13} />
           </button>
         )}
       </div>
@@ -288,9 +289,9 @@ export function LinksPage() {
             text={all.length === 0 ? 'Добавьте первую ссылку: статус, теги и заметки помогут вернуться к ней в нужный момент.' : 'Попробуйте изменить запрос или сбросить фильтры.'}
             action={
               all.length === 0 ? (
-                <button type="button" className="btn btn-primary" onClick={openNew} disabled={locked} title={locked ? LOCK_HINT : undefined}><Plus size={16} /> Добавить ссылку</button>
+                <button type="button" className="btn btn-primary" onClick={openNew} disabled={locked} title={locked ? LOCK_HINT : undefined}><Plus size={16} /> <Localized text={"Добавить ссылку"} /></button>
               ) : (
-                <button type="button" className="btn btn-ghost" onClick={resetFilters}>Сбросить фильтры</button>
+                <button type="button" className="btn btn-ghost" onClick={resetFilters}><Localized text={"Сбросить фильтры"} /></button>
               )
             }
           />
@@ -318,7 +319,7 @@ export function LinksPage() {
                   {link.lastOpenedAt && (
                     <>
                       <i>·</i>
-                      <span>открыта {timeAgo(link.lastOpenedAt, snap.now)}</span>
+                      <span><Localized text={"открыта"} /> {timeAgo(link.lastOpenedAt, snap.now)}</span>
                     </>
                   )}
                 </div>
@@ -327,7 +328,7 @@ export function LinksPage() {
               </div>
               <div className="link-progress-col">
                 <div className="link-progress-head">
-                  <span>Прогресс</span>
+                  <span><Localized text={"Прогресс"} /></span>
                   <strong>{link.progress}%</strong>
                 </div>
                 <ProgressBar value={link.progress} tone={link.status === 'done' ? 'amber' : link.status === 'paused' ? 'coral' : 'emerald'} height={6} />
@@ -383,7 +384,7 @@ export function LinksPage() {
         size="lg"
         footer={
           <>
-            <button type="button" className="btn btn-ghost" onClick={() => setModalOpen(false)}>Отмена</button>
+            <button type="button" className="btn btn-ghost" onClick={() => setModalOpen(false)}><Localized text={"Отмена"} /></button>
             <button type="button" className="btn btn-primary" onClick={saveLink}>
               {editingId ? 'Сохранить' : 'Добавить ссылку'}
             </button>
@@ -419,7 +420,7 @@ export function LinksPage() {
           </Field>
           <div className="field span-2">
             <div className="range-label">
-              <span className="field-label">Прогресс изучения</span>
+              <span className="field-label"><Localized text={"Прогресс изучения"} /></span>
               <span className="range-value">{form.progress}%</span>
             </div>
             <input
@@ -455,7 +456,7 @@ export function LinksPage() {
       <ConfirmDialog
         open={!!toDelete}
         title="Удалить ссылку?"
-        message={<>Ссылка «{toDelete?.title}» исчезнет из трекера. История фокус-сессий и аналитика по домену сохранятся.</>}
+        message={<>Ссылка «{toDelete?.title}<Localized text={"» исчезнет из трекера. История фокус-сессий и аналитика по домену сохранятся."} /></>}
         confirmLabel="Удалить"
         danger
         onClose={() => setToDelete(null)}

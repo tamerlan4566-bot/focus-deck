@@ -1,3 +1,4 @@
+import { Localized } from '../state/language';
 import { Check, Minus, Pause, Play, Plus, RotateCcw, SkipForward, Sparkles, TimerReset } from 'lucide-react';
 import { deckStore, useDeck } from '../state/store';
 import { isAlive } from '../types';
@@ -5,6 +6,7 @@ import { TIMER_META } from '../lib/meta';
 import { formatCountdown, formatTimeHM } from '../lib/time';
 import { todayStats } from '../lib/analytics';
 import { cn } from './ui';
+import { useLanguage } from '../state/language';
 
 const MODE_TABS: Array<{ id: 'focus' | 'break' | 'longBreak'; label: string }> = [
   { id: 'focus', label: 'Фокус' },
@@ -13,6 +15,7 @@ const MODE_TABS: Array<{ id: 'focus' | 'break' | 'longBreak'; label: string }> =
 ];
 
 export function TimerCard() {
+  const { t } = useLanguage();
   const snap = useDeck();
   const { timer, doc, activePlanId, quiet } = { ...snap, quiet: snap.doc.settings.quiet };
   const settings = doc.settings;
@@ -55,7 +58,7 @@ export function TimerCard() {
     <section className={cn('card timer-card', timer.running && 'is-running', `timer-mode-${timer.mode}`)} aria-label="Pomodoro-таймер">
       <div className="card-head timer-head">
         <div>
-          <div className="eyebrow">Таймер внимания</div>
+          <div className="eyebrow">{t('Таймер внимания')}</div>
           <h2 className="card-title">Pomodoro</h2>
         </div>
         <div className="seg-control" role="tablist" aria-label="Режим таймера">
@@ -114,17 +117,17 @@ export function TimerCard() {
             <div className="timer-time" aria-live="off">{formatCountdown(timer.remainingSec)}</div>
             <div className={cn('timer-status', timer.running && 'is-live')}>
               <span className="status-dot" />
-              {statusText}
+              {t(statusText)}
             </div>
           </div>
         </div>
 
         <div className="timer-side">
           <div className="timer-now">
-            <div className="eyebrow">Сейчас в фокусе</div>
-            <div className="timer-task-title">{active ? active.title : 'Свободный фокус'}</div>
+            <div className="eyebrow">{t('Сейчас в фокусе')}</div>
+            <div className="timer-task-title">{active ? active.title : t('Свободный фокус')}</div>
             <div className="timer-task-meta">
-              {active && linkedAlive ? `${linkedAlive.domain} · ${linkedAlive.topic}` : active ? 'Задача без привязанной ссылки' : 'Без привязки — просто работайте над главным'}
+              {active && linkedAlive ? `${linkedAlive.domain} · ${linkedAlive.topic}` : active ? t('Задача без привязанной ссылки') : t('Без привязки — просто работайте над главным')}
             </div>
           </div>
 
@@ -134,9 +137,9 @@ export function TimerCard() {
             <select
               value={activePlanId ?? ''}
               onChange={(e) => deckStore.setActivePlan(e.target.value || null)}
-              aria-label="Выбрать задачу из плана фокуса"
+              aria-label={t("Выбрать задачу из плана фокуса")}
             >
-              <option value="">Свободный фокус</option>
+              <option value="">{t('Свободный фокус')}</option>
               {plans.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.done ? '✓ ' : ''}{p.title} · {Math.min(p.donePomodoros, p.pomodoros)}/{p.pomodoros}
@@ -147,7 +150,7 @@ export function TimerCard() {
 
           <div className="session-block">
             <div className="session-row">
-              <span className="eyebrow">Сессии сегодня</span>
+              <span className="eyebrow">{t('Сессии сегодня')}</span>
               <span className="session-count">
                 {quiet ? '—' : <>{today.sessions}<small> / {goal}</small></>}
               </span>
@@ -161,18 +164,18 @@ export function TimerCard() {
           </div>
 
           <div className="timer-controls-row">
-            <div className="dur-stepper" aria-label="Длительность фокуса">
-              <button type="button" className="stepper-btn" onClick={() => changeFocus(-5)} aria-label="Уменьшить фокус на 5 минут" disabled={settings.focusMin <= 5}>
+            <div className="dur-stepper" aria-label={t("Длительность фокуса")}>
+              <button type="button" className="stepper-btn" onClick={() => changeFocus(-5)} aria-label={t("Уменьшить фокус на 5 минут")} disabled={settings.focusMin <= 5}>
                 <Minus size={14} />
               </button>
-              <span className="stepper-value">{settings.focusMin} мин</span>
-              <button type="button" className="stepper-btn" onClick={() => changeFocus(5)} aria-label="Увеличить фокус на 5 минут" disabled={settings.focusMin >= 120}>
+              <span className="stepper-value">{settings.focusMin} <Localized text={"мин"} /></span>
+              <button type="button" className="stepper-btn" onClick={() => changeFocus(5)} aria-label={t("Увеличить фокус на 5 минут")} disabled={settings.focusMin >= 120}>
                 <Plus size={14} />
               </button>
             </div>
             <div className="timer-next">
-              <span className="eyebrow">Дальше</span>
-              <span>{timer.running && timer.endsAt ? `${timer.mode === 'focus' ? 'перерыв' : 'фокус'} в ${formatTimeHM(timer.endsAt)}` : 'после старта'}</span>
+              <span className="eyebrow">{t('Дальше')}</span>
+              <span>{timer.running && timer.endsAt ? `${timer.mode === 'focus' ? 'перерыв' : 'фокус'} в ${formatTimeHM(timer.endsAt)}` : t("после старта")}</span>
             </div>
           </div>
 
@@ -185,9 +188,9 @@ export function TimerCard() {
                   deckStore.setTimerMode('focus');
                   deckStore.startTimer();
                 }}
-                title="Запустить фокус с текущей задачей и выбранным звуком"
+                title={t("Запустить фокус с текущей задачей и выбранным звуком")}
               >
-                <Sparkles size={16} /> Быстрый старт
+                <Sparkles size={16} /> {t('Быстрый старт')}
               </button>
             )}
             <button
@@ -196,12 +199,12 @@ export function TimerCard() {
               onClick={() => (timer.running ? deckStore.pauseTimer() : deckStore.startTimer())}
             >
               {timer.running ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
-              {timer.running ? 'Пауза' : timer.remainingSec === duration ? 'Начать фокус' : 'Продолжить'}
+              {t(timer.running ? 'Пауза' : timer.remainingSec === duration ? 'Начать фокус' : 'Продолжить')}
             </button>
-            <button type="button" className="icon-btn icon-btn-lg" onClick={() => deckStore.resetTimer()} title="Сбросить этап" aria-label="Сбросить этап">
+            <button type="button" className="icon-btn icon-btn-lg" onClick={() => deckStore.resetTimer()} title={t("Сбросить этап")} aria-label={t("Сбросить этап")}>
               <RotateCcw size={18} />
             </button>
-            <button type="button" className="icon-btn icon-btn-lg" onClick={() => deckStore.skipTimer()} title="Пропустить этап" aria-label="Пропустить этап">
+            <button type="button" className="icon-btn icon-btn-lg" onClick={() => deckStore.skipTimer()} title={t("Пропустить этап")} aria-label={t("Пропустить этап")}>
               <SkipForward size={18} />
             </button>
           </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   CheckCircle2,
@@ -24,11 +24,12 @@ import {
 import { deckStore, useDeck } from './state/store';
 import { ROUTE_META, UiContext, useUi, type Route } from './state/ui';
 import { OverviewPage } from './pages/OverviewPage';
-import { LinksPage } from './pages/LinksPage';
-import { FindsPage } from './pages/FindsPage';
-import { RadarPage } from './pages/RadarPage';
-import { AnalyticsPage } from './pages/AnalyticsPage';
-import { SettingsPage } from './pages/SettingsPage';
+import { useLanguage } from './state/language';
+const LinksPage = lazy(() => import('./pages/LinksPage').then(m => ({ default: m.LinksPage })));
+const FindsPage = lazy(() => import('./pages/FindsPage').then(m => ({ default: m.FindsPage })));
+const RadarPage = lazy(() => import('./pages/RadarPage').then(m => ({ default: m.RadarPage })));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then(m => ({ default: m.AnalyticsPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage })));
 import { SyncModal } from './components/SyncModal';
 import { CommandPalette } from './components/CommandPalette';
 import { BrowserWindow } from './components/BrowserWindow';
@@ -114,6 +115,7 @@ function Topbar({
   onOpenPalette: () => void;
   onToggleSidebar?: () => void;
 }) {
+  const { language, setLanguage, t } = useLanguage();
   const snap = useDeck();
   const ui = useUi();
   const quiet = snap.doc.settings.quiet;
@@ -131,8 +133,8 @@ function Topbar({
           </button>
         )}
         <div className="topbar-date">
-          <span className="topbar-weekday">{new Intl.DateTimeFormat('ru-RU', { weekday: 'short' }).format(new Date(snap.now))}</span>
-          <span className="topbar-day">{new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(new Date(snap.now))}</span>
+          <span className="topbar-weekday">{new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'ru-RU', { weekday: 'short' }).format(new Date(snap.now))}</span>
+          <span className="topbar-day">{new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'ru-RU', { day: 'numeric', month: 'long' }).format(new Date(snap.now))}</span>
         </div>
       </div>
       <div className="topbar-clock" aria-label={`${local} местное время, ${utc} UTC`}>
@@ -145,6 +147,7 @@ function Topbar({
         </span>
       </div>
       <div className="topbar-right">
+        <button type="button" className="topbar-cmd" onClick={() => setLanguage(language === 'ru' ? 'en' : 'ru')} title={language === 'ru' ? 'Switch to English' : 'Переключить на русский'} aria-label={language === 'ru' ? 'Switch to English' : 'Переключить на русский'}>{language === 'ru' ? 'RU' : 'EN'}</button>
         <button
           type="button"
           className="topbar-cmd"
@@ -153,7 +156,7 @@ function Topbar({
           aria-label="Открыть палитру команд"
         >
           <Search size={15} />
-          <span className="topbar-cmd-label">Команды</span>
+          <span className="topbar-cmd-label">{t('Команды')}</span>
           <kbd>Ctrl K</kbd>
         </button>
         {snap.appInfo.platform === 'web' && (
@@ -165,7 +168,7 @@ function Topbar({
             aria-label="Скачать приложение"
           >
             <Download size={15} />
-            <span className="topbar-download-label">Скачать</span>
+            <span className="topbar-download-label">{t('Скачать')}</span>
           </button>
         )}
         <button
@@ -177,7 +180,7 @@ function Topbar({
           aria-label={browserOpen ? 'Закрыть встроенный браузер' : 'Открыть встроенный браузер'}
         >
           <Globe size={15} />
-          <span className="topbar-browser-label">Браузер</span>
+          <span className="topbar-browser-label">{t('Браузер')}</span>
         </button>
         <button
           type="button"
@@ -225,6 +228,7 @@ function Sidebar({
   onOpenSync: () => void;
   onClose?: () => void;
 }) {
+  const { t } = useLanguage();
   const snap = useDeck();
   const { sync, doc } = snap;
   const quiet = doc.settings.quiet;
@@ -250,7 +254,7 @@ function Sidebar({
         <LogoMark size={42} />
         <div className="brand-text">
           <span className="brand-name">Focus Deck</span>
-          <span className="brand-sub">стол внимания</span>
+          <span className="brand-sub">{t('стол внимания')}</span>
         </div>
         {onClose && (
           <button type="button" className="icon-btn sidebar-close" onClick={onClose} aria-label="Закрыть меню">
@@ -259,8 +263,8 @@ function Sidebar({
         )}
       </div>
 
-      <div className="sidebar-section-label">Пространство</div>
-      <nav className="nav" aria-label="Основная навигация">
+      <div className="sidebar-section-label">{t('Пространство')}</div>
+      <nav className="nav" aria-label={t('Основная навигация')}>
         {NAV_ITEMS.map(({ id, label, icon: Icon, hint }) => (
           <button
             key={id}
@@ -268,10 +272,10 @@ function Sidebar({
             className={cn('nav-item', route === id && 'is-active')}
             onClick={() => onNavigate(id)}
             aria-current={route === id ? 'page' : undefined}
-            title={hint}
+            title={t(hint)}
           >
             <Icon size={18} />
-            <span className="nav-label">{label}</span>
+            <span className="nav-label">{t(label)}</span>
             {counts[id] !== undefined && <span className="nav-count">{counts[id]}</span>}
             {route === id && <span className="nav-indicator" />}
           </button>
@@ -308,9 +312,10 @@ function Sidebar({
 }
 
 function MobileNav({ route, onNavigate }: { route: Route; onNavigate: (route: Route) => void }) {
+  const { t } = useLanguage();
   const items = NAV_ITEMS.filter((i) => i.id !== 'settings');
   return (
-    <nav className="mobile-nav" aria-label="Мобильная навигация">
+    <nav className="mobile-nav" aria-label={t('Мобильная навигация')}>
       {items.map(({ id, label, icon: Icon }) => (
         <button
           key={id}
@@ -320,7 +325,7 @@ function MobileNav({ route, onNavigate }: { route: Route; onNavigate: (route: Ro
           aria-current={route === id ? 'page' : undefined}
         >
           <Icon size={19} />
-          <span>{label}</span>
+          <span>{t(label)}</span>
         </button>
       ))}
     </nav>
@@ -376,6 +381,7 @@ function PairBanner() {
 }
 
 export default function App() {
+  const { language, t } = useLanguage();
   const snap = useDeck();
   const [route, setRoute] = useState<Route>(() => parseHash().route);
   const [syncOpen, setSyncOpen] = useState(false);
@@ -480,18 +486,20 @@ export default function App() {
           <PairBanner />
           <main className="app-content" ref={mainRef}>
             <div className="page-heading">
-              <div className="eyebrow">{meta.eyebrow}</div>
+              <div className="eyebrow">{language === 'en' ? `FOCUS DECK / ${route.toUpperCase()}` : meta.eyebrow}</div>
               <div className="page-heading-row">
-                <h1>{meta.title}</h1>
-                <p>{meta.subtitle}</p>
+                <h1>{t(meta.title)}</h1>
+                <p>{t(meta.subtitle)}</p>
               </div>
             </div>
             {route === 'overview' && <OverviewPage />}
+            <Suspense fallback={<div className="muted-text" role="status">{language === 'en' ? 'Loading…' : 'Загрузка…'}</div>}>
             {route === 'links' && <LinksPage />}
             {route === 'finds' && <FindsPage />}
             {route === 'radar' && <RadarPage />}
             {route === 'analytics' && <AnalyticsPage />}
             {route === 'settings' && <SettingsPage />}
+            </Suspense>
           </main>
         </div>
 

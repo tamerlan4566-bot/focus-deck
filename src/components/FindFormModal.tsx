@@ -1,3 +1,4 @@
+import { Localized } from '../state/language';
 import { useEffect, useState } from 'react';
 import { Check, Link2 } from 'lucide-react';
 import { deckStore, useDeck } from '../state/store';
@@ -100,7 +101,7 @@ export function FindFormModal({ open, onClose, findId, prefill }: FindFormModalP
       size="lg"
       footer={
         <>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>Отмена</button>
+          <button type="button" className="btn btn-ghost" onClick={onClose}><Localized text={"Отмена"} /></button>
           <button type="button" className="btn btn-amber" onClick={save} disabled={!form.url.trim()}>
             {findId ? 'Сохранить' : 'Добавить в архив'}
           </button>
@@ -139,9 +140,9 @@ export function FindFormModal({ open, onClose, findId, prefill }: FindFormModalP
           <input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="дизайн, чтение" />
         </Field>
         <div className="field span-2">
-          <span className="field-label">Связи с другими находками <span className="field-counter">{form.related.length} выбрано</span></span>
+          <span className="field-label"><Localized text={"Связи с другими находками"} /> <span className="field-counter">{form.related.length} <Localized text={"выбрано"} /></span></span>
           {candidates.length === 0 ? (
-            <p className="field-hint">Пока это первая находка — связи появятся, когда добавятся другие.</p>
+            <p className="field-hint"><Localized text={"Пока это первая находка — связи появятся, когда добавятся другие."} /></p>
           ) : (
             <div className="related-picker">
               {candidates.map((f) => {

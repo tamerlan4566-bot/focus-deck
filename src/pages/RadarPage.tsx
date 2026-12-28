@@ -1,3 +1,4 @@
+import { Localized } from '../state/language';
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -88,17 +89,17 @@ export function RadarPage() {
     <div className="page radar-page">
       <section className="card radar-hero">
         <div className="radar-hero-copy">
-          <div className="eyebrow"><Radar size={13} /> Радар изменений · v0.1</div>
-          <h2>Замечать, когда страница действительно изменилась</h2>
+          <div className="eyebrow"><Radar size={13} /> <Localized text={"Радар изменений · v0.1"} /></div>
+          <h2><Localized text={"Замечать, когда страница действительно изменилась"} /></h2>
           <p>
             Радар сохраняет текстовый отпечаток страницы и сравнивает его при следующей проверке. Пока он работает,
             когда приложение открыто, а проверки можно запускать вручную. Фоновый краулер и мгновенные уведомления — следующий шаг.
           </p>
           <div className="radar-hero-meta">
-            <span className="radar-status-pill"><span className="status-dot" /> {watchingCount} под наблюдением</span>
+            <span className="radar-status-pill"><span className="status-dot" /> {watchingCount} <Localized text={"под наблюдением"} /></span>
             <label className="inline-switch">
               <Switch checked={auto} onChange={(next) => deckStore.updateSettings({ radarAuto: next })} label="Автопроверка при открытом приложении" tone="amber" />
-              <span>Автопроверка при открытом приложении</span>
+              <span><Localized text={"Автопроверка при открытом приложении"} /></span>
             </label>
           </div>
         </div>
@@ -115,10 +116,10 @@ export function RadarPage() {
 
       <div className="section-head">
         <div>
-          <div className="eyebrow">Наблюдения</div>
-          <h2 className="section-title">Страницы под присмотром</h2>
+          <div className="eyebrow"><Localized text={"Наблюдения"} /></div>
+          <h2 className="section-title"><Localized text={"Страницы под присмотром"} /></h2>
         </div>
-        <button type="button" className="btn btn-primary" onClick={openNew}><Plus size={17} /> Добавить наблюдение</button>
+        <button type="button" className="btn btn-primary" onClick={openNew}><Plus size={17} /> <Localized text={"Добавить наблюдение"} /></button>
       </div>
 
       <div className="radar-grid">
@@ -129,7 +130,7 @@ export function RadarPage() {
                 icon={<Radar size={24} />}
                 title="Радар пока никого не отслеживает"
                 text="Добавьте страницу, которую хочется держать в поле зрения: каталог, блог, changelog или авторскую рассылку."
-                action={<button type="button" className="btn btn-primary" onClick={openNew}><Plus size={16} /> Добавить наблюдение</button>}
+                action={<button type="button" className="btn btn-primary" onClick={openNew}><Plus size={16} /> <Localized text={"Добавить наблюдение"} /></button>}
               />
             </div>
           ) : (
@@ -151,14 +152,14 @@ export function RadarPage() {
                   {w.note && <p className="watch-note">{w.note}</p>}
 
                   <div className="watch-stats">
-                    <div><span>Проверок</span><strong>{w.checkCount || 0}</strong></div>
-                    <div><span>Изменений</span><strong className={w.changeCount ? 'is-amber' : ''}>{w.changeCount || 0}</strong></div>
-                    <div><span>Последняя проверка</span><strong>{w.lastCheckedAt ? timeAgo(w.lastCheckedAt, snap.now) : 'ещё не было'}</strong></div>
+                    <div><span><Localized text={"Проверок"} /></span><strong>{w.checkCount || 0}</strong></div>
+                    <div><span><Localized text={"Изменений"} /></span><strong className={w.changeCount ? 'is-amber' : ''}>{w.changeCount || 0}</strong></div>
+                    <div><span><Localized text={"Последняя проверка"} /></span><strong>{w.lastCheckedAt ? timeAgo(w.lastCheckedAt, snap.now) : 'ещё не было'}</strong></div>
                   </div>
 
                   {w.lastExcerpt && (
                     <div className="watch-excerpt">
-                      <div className="eyebrow">Последний снимок {w.lastChangedAt ? `· изменение ${timeAgo(w.lastChangedAt, snap.now)}` : ''}</div>
+                      <div className="eyebrow"><Localized text={"Последний снимок"} /> {w.lastChangedAt ? `· изменение ${timeAgo(w.lastChangedAt, snap.now)}` : ''}</div>
                       <p>{w.lastExcerpt}…</p>
                     </div>
                   )}
@@ -195,8 +196,8 @@ export function RadarPage() {
         <aside className="card radar-journal" aria-label="Журнал радара">
           <div className="card-head">
             <div>
-              <div className="eyebrow">Журнал радара</div>
-              <h2 className="card-title">Хроника изменений</h2>
+              <div className="eyebrow"><Localized text={"Журнал радара"} /></div>
+              <h2 className="card-title"><Localized text={"Хроника изменений"} /></h2>
             </div>
             <span className="journal-count">{events.length}</span>
           </div>
@@ -232,7 +233,7 @@ export function RadarPage() {
         eyebrow="Радар изменений"
         footer={
           <>
-            <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>Отмена</button>
+            <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}><Localized text={"Отмена"} /></button>
             <button type="button" className="btn btn-primary" onClick={save} disabled={!form.url.trim()}>{editingId ? 'Сохранить' : 'Добавить в радар'}</button>
           </>
         }
@@ -263,7 +264,7 @@ export function RadarPage() {
       <ConfirmDialog
         open={!!toDelete}
         title="Удалить наблюдение?"
-        message={<>Радар перестанет следить за «{toDelete?.title}». История изменений в журнале останется.</>}
+        message={<>Радар перестанет следить за «{toDelete?.title}<Localized text={"». История изменений в журнале останется."} /></>}
         confirmLabel="Удалить"
         danger
         onClose={() => setToDelete(null)}

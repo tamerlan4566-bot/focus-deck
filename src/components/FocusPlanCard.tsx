@@ -1,3 +1,4 @@
+import { Localized } from '../state/language';
 import { useState } from 'react';
 import { Check, Crosshair, Pencil, Plus, Trash2 } from 'lucide-react';
 import { deckStore, useDeck } from '../state/store';
@@ -48,12 +49,12 @@ export function FocusPlanCard() {
     <section className="card plan-card" aria-label="План фокуса">
       <div className="card-head">
         <div>
-          <div className="eyebrow">План фокуса</div>
-          <h2 className="card-title">На сегодня</h2>
+          <div className="eyebrow"><Localized text={"План фокуса"} /></div>
+          <h2 className="card-title"><Localized text={"На сегодня"} /></h2>
         </div>
         <div className="plan-count">
           <strong>{doneCount}</strong>
-          <span>/ {plans.length} задач</span>
+          <span>/ {plans.length} <Localized text={"задач"} /></span>
         </div>
       </div>
 
@@ -61,7 +62,7 @@ export function FocusPlanCard() {
 
       {plans.length === 0 ? (
         <div className="plan-empty">
-          <p>План пуст. Добавьте первое намерение на сегодня — таймер подхватит его автоматически.</p>
+          <p><Localized text={"План пуст. Добавьте первое намерение на сегодня — таймер подхватит его автоматически."} /></p>
         </div>
       ) : (
         <ul className="plan-list">
@@ -84,7 +85,7 @@ export function FocusPlanCard() {
                   <span className="plan-title">{item.title}</span>
                   <span className="plan-meta">
                     <span className={cn('plan-pomos', item.donePomodoros >= item.pomodoros && 'is-full')}>
-                      {Math.min(item.donePomodoros, item.pomodoros)} / {item.pomodoros} помодоро
+                      {Math.min(item.donePomodoros, item.pomodoros)} / {item.pomodoros} <Localized text={"помодоро"} />
                     </span>
                     {linked && <span className="plan-link">· {linked.domain}</span>}
                   </span>
@@ -92,7 +93,7 @@ export function FocusPlanCard() {
                 <div className="plan-actions">
                   {isActive && !item.done && (
                     <span className="plan-focus-tag">
-                      <Crosshair size={12} /> в фокусе
+                      <Crosshair size={12} /> <Localized text={"в фокусе"} />
                     </span>
                   )}
                   <button type="button" className="icon-btn icon-btn-sm" onClick={() => openEdit(item)} aria-label="Редактировать задачу" title="Редактировать">
@@ -124,7 +125,7 @@ export function FocusPlanCard() {
           maxLength={120}
         />
         <button type="submit" className="btn btn-ghost btn-sm" disabled={!quickTitle.trim()}>
-          Добавить
+          <Localized text={"Добавить"} />
         </button>
       </form>
 
@@ -135,8 +136,8 @@ export function FocusPlanCard() {
         eyebrow="План фокуса"
         footer={
           <>
-            <button type="button" className="btn btn-ghost" onClick={() => setModalOpen(false)}>Отмена</button>
-            <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={!form.title.trim()}>Сохранить</button>
+            <button type="button" className="btn btn-ghost" onClick={() => setModalOpen(false)}><Localized text={"Отмена"} /></button>
+            <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={!form.title.trim()}><Localized text={"Сохранить"} /></button>
           </>
         }
       >
@@ -153,7 +154,7 @@ export function FocusPlanCard() {
           </Field>
           <Field label="Связать со ссылкой" hint="Домен и тема попадут в аналитику внимания">
             <select value={form.linkId} onChange={(e) => setForm({ ...form, linkId: e.target.value })}>
-              <option value="">Без ссылки</option>
+              <option value=""><Localized text={"Без ссылки"} /></option>
               {links.map((l) => (
                 <option key={l.id} value={l.id}>{l.title}</option>
               ))}
@@ -165,7 +166,7 @@ export function FocusPlanCard() {
       <ConfirmDialog
         open={!!toDelete}
         title="Удалить задачу?"
-        message={<>Задача «{toDelete?.title}» исчезнет из плана. Завершённые сессии и аналитика сохранятся.</>}
+        message={<>Задача «{toDelete?.title}<Localized text={"» исчезнет из плана. Завершённые сессии и аналитика сохранятся."} /></>}
         confirmLabel="Удалить"
         danger
         onClose={() => setToDelete(null)}

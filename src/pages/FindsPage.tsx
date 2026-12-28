@@ -1,3 +1,4 @@
+import { Localized } from '../state/language';
 import { useMemo, useState, type CSSProperties } from 'react';
 import {
   ArrowUpRight,
@@ -89,8 +90,8 @@ export function FindsPage() {
     <div className="page finds-page">
       <section className="card finds-hero">
         <div className="finds-hero-copy">
-          <div className="eyebrow"><Sparkles size={13} /> Витрина находок</div>
-          <h2>Коллекция того, к чему стоит возвращаться</h2>
+          <div className="eyebrow"><Sparkles size={13} /> <Localized text={"Витрина находок"} /></div>
+          <h2><Localized text={"Коллекция того, к чему стоит возвращаться"} /></h2>
           <p>
             Не склад ссылок, а витрина с короткими комментариями и связями. Каждая карточка — законченная мысль:
             зачем сохранили и с чем это рифмуется.
@@ -98,7 +99,7 @@ export function FindsPage() {
           <div className="finds-hero-stats">
             <span><strong>{all.length}</strong> {all.length === 1 ? 'находка' : 'находок'}</span>
             <i />
-            <span><strong>{totalConnections}</strong> связей</span>
+            <span><strong>{totalConnections}</strong> <Localized text={"связей"} /></span>
             <i />
             <span><strong>{topicsCount}</strong> {topicsCount === 1 ? 'тема' : 'тем'}</span>
           </div>
@@ -122,17 +123,17 @@ export function FindsPage() {
           )}
         </div>
         <button type="button" className="btn btn-amber" onClick={openNew}>
-          <Plus size={17} /> Добавить находку
+          <Plus size={17} /> <Localized text={"Добавить находку"} />
         </button>
       </section>
 
       <div className="tag-filter-row">
-        <button type="button" className={cn('filter-chip', tagFilter === 'all' && 'is-active')} onClick={() => setTagFilter('all')}>Все теги</button>
+        <button type="button" className={cn('filter-chip', tagFilter === 'all' && 'is-active')} onClick={() => setTagFilter('all')}><Localized text={"Все теги"} /></button>
         {allTags.map((tag) => (
           <button key={tag} type="button" className={cn('filter-chip', tagFilter === tag && 'is-active')} onClick={() => setTagFilter(tag)}>#{tag}</button>
         ))}
         {hasFilters && (
-          <button type="button" className="link-btn tag-reset" onClick={reset}>Сбросить <X size={13} /></button>
+          <button type="button" className="link-btn tag-reset" onClick={reset}><Localized text={"Сбросить"} /> <X size={13} /></button>
         )}
       </div>
 
@@ -142,7 +143,7 @@ export function FindsPage() {
             icon={<Sparkles size={24} />}
             title={all.length === 0 ? 'Архив пока пуст' : 'Ничего не нашлось'}
             text={all.length === 0 ? 'Сохраните первую находку: короткий комментарий и связи помогут ей не потеряться.' : 'Попробуйте другой запрос или сбросьте фильтр по тегу.'}
-            action={all.length === 0 ? <button type="button" className="btn btn-amber" onClick={openNew}><Plus size={16} /> Добавить находку</button> : <button type="button" className="btn btn-ghost" onClick={reset}>Сбросить фильтры</button>}
+            action={all.length === 0 ? <button type="button" className="btn btn-amber" onClick={openNew}><Plus size={16} /> <Localized text={"Добавить находку"} /></button> : <button type="button" className="btn btn-ghost" onClick={reset}><Localized text={"Сбросить фильтры"} /></button>}
           />
         </div>
       ) : (
@@ -195,10 +196,10 @@ export function FindsPage() {
                         <span className="related-stack" aria-hidden="true">
                           {related.slice(0, 3).map((r) => <Monogram key={r.id} domain={r.domain} size="sm" />)}
                         </span>
-                        <span>Связано с {related.length}: {related.slice(0, 2).map((r) => r.title).join(', ')}{related.length > 2 ? '…' : ''}</span>
+                        <span><Localized text={"Связано с"} /> {related.length}: {related.slice(0, 2).map((r) => r.title).join(', ')}{related.length > 2 ? '…' : ''}</span>
                       </>
                     ) : (
-                      <span className="find-no-links"><Link2 size={12} /> пока без связей</span>
+                      <span className="find-no-links"><Link2 size={12} /> <Localized text={"пока без связей"} /></span>
                     )}
                   </div>
                   <button
@@ -228,10 +229,10 @@ export function FindsPage() {
         footer={
           detailFind && (
             <>
-              <button type="button" className="btn btn-ghost btn-danger-ghost" onClick={() => { setToDelete(detailFind); }}><Trash2 size={15} /> Удалить</button>
+              <button type="button" className="btn btn-ghost btn-danger-ghost" onClick={() => { setToDelete(detailFind); }}><Trash2 size={15} /> <Localized text={"Удалить"} /></button>
               <span className="footer-spacer" />
-              <button type="button" className="btn btn-ghost" onClick={() => { setDetailId(null); openEdit(detailFind.id); }}><Pencil size={15} /> Редактировать</button>
-              <button type="button" className="btn btn-amber" onClick={() => void openExternal(detailFind.url)}><ExternalLink size={15} /> Открыть ссылку</button>
+              <button type="button" className="btn btn-ghost" onClick={() => { setDetailId(null); openEdit(detailFind.id); }}><Pencil size={15} /> <Localized text={"Редактировать"} /></button>
+              <button type="button" className="btn btn-amber" onClick={() => void openExternal(detailFind.url)}><ExternalLink size={15} /> <Localized text={"Открыть ссылку"} /></button>
             </>
           )
         }
@@ -248,14 +249,14 @@ export function FindsPage() {
                 <strong>{detailFind.title}</strong>
                 <a href={detailFind.url} onClick={(e) => { e.preventDefault(); void openExternal(detailFind.url); }}>{detailFind.url}</a>
               </div>
-              <span className="find-detail-date">сохранено {formatDateShort(detailFind.createdAt)}</span>
+              <span className="find-detail-date"><Localized text={"сохранено"} /> {formatDateShort(detailFind.createdAt)}</span>
             </div>
             <div className="find-detail-tags">
               <Tags tags={detailFind.tags} />
               <span className="find-topic">{detailFind.topic}</span>
             </div>
             <div className="find-detail-related">
-              <div className="eyebrow">Связи · {detailRelated.length}</div>
+              <div className="eyebrow"><Localized text={"Связи ·"} /> {detailRelated.length}</div>
               {detailRelated.length === 0 ? (
                 <p className="muted-text">Связей пока нет. Откройте редактирование и отметьте находки, с которыми эта перекликается.</p>
               ) : (
@@ -280,7 +281,7 @@ export function FindsPage() {
       <ConfirmDialog
         open={!!toDelete}
         title="Удалить находку?"
-        message={<>Карточка «{toDelete?.title}» исчезнет из архива, а связи с ней будут убраны из других находок.</>}
+        message={<>Карточка «{toDelete?.title}<Localized text={"» исчезнет из архива, а связи с ней будут убраны из других находок."} /></>}
         confirmLabel="Удалить"
         danger
         onClose={() => setToDelete(null)}

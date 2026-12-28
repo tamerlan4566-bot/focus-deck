@@ -1,3 +1,4 @@
+import { Localized } from '../state/language';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { BarChart3, CalendarDays, Clock3, Flame, Info, Layers, Link2, Target, Timer } from 'lucide-react';
 import { useDeck } from '../state/store';
@@ -69,7 +70,7 @@ function Donut({ slices, total, quiet }: { slices: Slice[]; total: number; quiet
           })}
         </svg>
         <div className="donut-center">
-          <span className="eyebrow">Всего</span>
+          <span className="eyebrow"><Localized text={"Всего"} /></span>
           <strong>{quiet ? '—' : total > 0 ? formatDuration(total) : '0 мин'}</strong>
           <span>{quiet ? 'тихий режим' : `${slices.length} ${pluralRu(slices.length, ['домен', 'домена', 'доменов'])}`}</span>
         </div>
@@ -113,7 +114,7 @@ function DailyChart({ data, quiet }: { data: DayPoint[]; quiet: boolean }) {
       </div>
       <div className="daily-foot">
         <span><Flame size={13} /> пик: {quiet ? '—' : formatDuration(max)}</span>
-        <span className="daily-legend"><i className="lg-emerald" /> минуты фокуса <i className="lg-amber" /> сегодня</span>
+        <span className="daily-legend"><i className="lg-emerald" /> <Localized text={"минуты фокуса"} /> <i className="lg-amber" /> <Localized text={"сегодня"} /></span>
       </div>
     </div>
   );
@@ -156,8 +157,8 @@ export function AnalyticsPage() {
     <div className="page analytics-page">
       <section className="card analytics-intro">
         <div>
-          <div className="eyebrow"><BarChart3 size={13} /> Наблюдение без оценок</div>
-          <h2>Куда уходит внимание</h2>
+          <div className="eyebrow"><BarChart3 size={13} /> <Localized text={"Наблюдение без оценок"} /></div>
+          <h2><Localized text={"Куда уходит внимание"} /></h2>
           <p>
             Focus Deck не делит темы на «полезные» и «бесполезные» и ничего не блокирует. Здесь только факты:
             сколько минут фокуса получил каждый домен и тема, когда вы были в ритме и к каким ссылкам возвращались.
@@ -173,7 +174,7 @@ export function AnalyticsPage() {
       </section>
 
       {quiet && (
-        <div className="quiet-banner"><Info size={14} /> Тихий режим скрывает числа и подсказки. Форма графиков остаётся видимой.</div>
+        <div className="quiet-banner"><Info size={14} /> <Localized text={"Тихий режим скрывает числа и подсказки. Форма графиков остаётся видимой."} /></div>
       )}
 
       <div className="metric-grid">
@@ -191,8 +192,8 @@ export function AnalyticsPage() {
         <section className="card analytics-card">
           <div className="card-head">
             <div>
-              <div className="eyebrow">Распределение минут</div>
-              <h2 className="card-title">По доменам</h2>
+              <div className="eyebrow"><Localized text={"Распределение минут"} /></div>
+              <h2 className="card-title"><Localized text={"По доменам"} /></h2>
             </div>
             <span className="card-note">{quiet ? 'тихо' : `${domains.length} ${pluralRu(domains.length, ['домен', 'домена', 'доменов'])}`}</span>
           </div>
@@ -206,10 +207,10 @@ export function AnalyticsPage() {
         <section className="card analytics-card">
           <div className="card-head">
             <div>
-              <div className="eyebrow">Темы и контексты</div>
-              <h2 className="card-title">По темам</h2>
+              <div className="eyebrow"><Localized text={"Темы и контексты"} /></div>
+              <h2 className="card-title"><Localized text={"По темам"} /></h2>
             </div>
-            <span className="card-note">минуты фокуса</span>
+            <span className="card-note"><Localized text={"минуты фокуса"} /></span>
           </div>
           {hasSessions ? (
             <ul className="topic-bars">
@@ -236,10 +237,10 @@ export function AnalyticsPage() {
         <section className="card analytics-card analytics-daily">
           <div className="card-head">
             <div>
-              <div className="eyebrow">Ритм</div>
-              <h2 className="card-title">Фокус по дням</h2>
+              <div className="eyebrow"><Localized text={"Ритм"} /></div>
+              <h2 className="card-title"><Localized text={"Фокус по дням"} /></h2>
             </div>
-            <span className="card-note"><CalendarDays size={13} /> последние {range} {pluralRu(range, ['день', 'дня', 'дней'])}</span>
+            <span className="card-note"><CalendarDays size={13} /> <Localized text={"последние"} /> {range} {pluralRu(range, ['день', 'дня', 'дней'])}</span>
           </div>
           <DailyChart data={days} quiet={quiet} />
         </section>
@@ -247,8 +248,8 @@ export function AnalyticsPage() {
         <section className="card analytics-card analytics-top">
           <div className="card-head">
             <div>
-              <div className="eyebrow">Куда возвращались</div>
-              <h2 className="card-title">Топ ссылок по времени</h2>
+              <div className="eyebrow"><Localized text={"Куда возвращались"} /></div>
+              <h2 className="card-title"><Localized text={"Топ ссылок по времени"} /></h2>
             </div>
           </div>
           {links.length === 0 ? (

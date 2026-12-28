@@ -1,3 +1,4 @@
+import { Localized } from '../state/language';
 import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ArrowRight, ArrowUpRight, GripHorizontal, Lock, LockOpen, Plus, Quote, RotateCcw, Sparkles } from 'lucide-react';
 import { deckStore, useDeck } from '../state/store';
@@ -32,11 +33,11 @@ function RecentLinks() {
     <section className="card recent-card" aria-label="Последние ссылки">
       <div className="card-head">
         <div>
-          <div className="eyebrow">Трекер ссылок</div>
-          <h2 className="card-title">В работе и очереди</h2>
+          <div className="eyebrow"><Localized text={"Трекер ссылок"} /></div>
+          <h2 className="card-title"><Localized text={"В работе и очереди"} /></h2>
         </div>
         <button type="button" className="text-link" onClick={() => ui.navigate('links')}>
-          Все ссылки <ArrowRight size={14} />
+          <Localized text={"Все ссылки"} /> <ArrowRight size={14} />
         </button>
       </div>
       <div className="recent-links">
@@ -71,11 +72,11 @@ function RecentFinds() {
     <section className="card recent-card finds-preview" aria-label="Свежие находки">
       <div className="card-head">
         <div>
-          <div className="eyebrow">Архив находок</div>
-          <h2 className="card-title">Свежие заметки</h2>
+          <div className="eyebrow"><Localized text={"Архив находок"} /></div>
+          <h2 className="card-title"><Localized text={"Свежие заметки"} /></h2>
         </div>
         <button type="button" className="text-link" onClick={() => ui.navigate('finds')}>
-          Открыть архив <ArrowRight size={14} />
+          <Localized text={"Открыть архив"} /> <ArrowRight size={14} />
         </button>
       </div>
       <div className="finds-preview-list">
@@ -323,7 +324,7 @@ export function OverviewPage() {
         </span>
         {!locked && customLayout && (
           <button type="button" className="btn btn-ghost btn-sm overview-reset-btn" onClick={() => deckStore.resetOverviewLayout()}>
-            <RotateCcw size={13} /> Сбросить раскладку
+            <RotateCcw size={13} /> <Localized text={"Сбросить раскладку"} />
           </button>
         )}
       </div>

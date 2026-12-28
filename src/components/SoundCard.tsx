@@ -4,6 +4,7 @@ import { deckStore, useDeck } from '../state/store';
 import { SOUND_META } from '../lib/meta';
 import type { SoundId } from '../types';
 import { cn } from './ui';
+import { useLanguage } from '../state/language';
 
 const SOUNDS: Array<{ id: SoundId; icon: typeof CloudRain }> = [
   { id: 'silence', icon: VolumeX },
@@ -107,6 +108,7 @@ function SoundVisualizer({ sound, paused }: { sound: SoundId; paused: boolean })
 }
 
 export function SoundCard() {
+  const { t } = useLanguage();
   const snap = useDeck();
   const settings = snap.doc.settings;
   const quiet = settings.quiet;
@@ -114,11 +116,11 @@ export function SoundCard() {
   const VolumeIcon = volume === 0 ? VolumeX : volume < 55 ? Volume1 : Volume2;
 
   return (
-    <section className="card sound-card" aria-label="Фоновый шум">
+    <section className="card sound-card" aria-label={t('Фоновый шум')}>
       <div className="card-head sound-head">
         <div>
-          <div className="eyebrow">Фоновый шум</div>
-          <h2 className="card-title">Атмосфера</h2>
+          <div className="eyebrow">{t('Фоновый шум')}</div>
+          <h2 className="card-title">{t('Атмосфера')}</h2>
         </div>
         <span className="sound-state">
           {quiet ? 'выключен тихим режимом' : SOUND_META[settings.sound].hint}
@@ -129,7 +131,7 @@ export function SoundCard() {
         <SoundVisualizer sound={settings.sound} paused={quiet} />
       </div>
 
-      <div className="sound-options" role="radiogroup" aria-label="Выбор фонового шума">
+      <div className="sound-options" role="radiogroup" aria-label={t("Выбор фонового шума")}>
         {SOUNDS.map(({ id, icon: Icon }) => (
           <button
             key={id}
@@ -140,7 +142,7 @@ export function SoundCard() {
             onClick={() => deckStore.setSound(id)}
           >
             <Icon size={17} />
-            <span>{SOUND_META[id].label}</span>
+            <span>{t(SOUND_META[id].label)}</span>
           </button>
         ))}
       </div>
@@ -153,7 +155,7 @@ export function SoundCard() {
           max={100}
           step={1}
           value={volume}
-          aria-label="Громкость фонового шума"
+          aria-label={t("Громкость фонового шума")}
           onChange={(e) => deckStore.setVolume(Number(e.target.value) / 100)}
           style={{ '--val': `${volume}%` } as React.CSSProperties}
         />
@@ -162,7 +164,7 @@ export function SoundCard() {
 
       {quiet && (
         <div className="sound-quiet-note">
-          <Moon size={13} /> Тихий режим приглушает звук и уведомления
+          <Moon size={13} /> {t('Тихий режим приглушает звук и уведомления')}
         </div>
       )}
     </section>

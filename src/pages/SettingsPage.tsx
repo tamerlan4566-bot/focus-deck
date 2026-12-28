@@ -1,4 +1,6 @@
+import { Localized } from '../state/language';
 import { useRef, useState } from 'react';
+import { useLanguage, type Language } from '../state/language';
 import {
   ArrowUpRight,
   Code2,
@@ -40,6 +42,7 @@ const CYCLE_OPTIONS = [2, 3, 4, 5, 6, 8];
 const GOAL_OPTIONS = [2, 3, 4, 5, 6, 8, 10, 12, 16];
 
 export function SettingsPage() {
+  const { language, setLanguage, t } = useLanguage();
   const snap = useDeck();
   const ui = useUi();
   const settings = snap.doc.settings;
@@ -91,11 +94,18 @@ export function SettingsPage() {
   return (
     <div className="page settings-page">
       <div className="settings-grid">
+        <section className="card settings-card">
+          <h2 className="card-title">{t('Язык интерфейса')}</h2>
+          <select aria-label={t('Язык интерфейса')} value={language} onChange={e => setLanguage(e.target.value as Language)}>
+            <option value="ru"><Localized text={t("Русский")} /></option>
+            <option value="en">English</option>
+          </select>
+        </section>
         <section className="card settings-card settings-sync-card">
           <div className="card-head">
             <div>
-              <div className="eyebrow"><KeyRound size={13} /> Пространство</div>
-              <h2 className="card-title">Синхронизация устройств</h2>
+              <div className="eyebrow"><KeyRound size={13} /> <Localized text={t("Пространство")} /></div>
+              <h2 className="card-title"><Localized text={"Синхронизация устройств"} /></h2>
             </div>
             <span className={cn('sync-badge', `sync-${sync.status}`)}>
               <span className="status-dot" /> {statusLabel}
@@ -109,35 +119,35 @@ export function SettingsPage() {
 
           <div className="code-panel">
             <div>
-              <span className="eyebrow">Код пространства</span>
+              <span className="eyebrow"><Localized text={"Код пространства"} /></span>
               <code className="code-value">{code}</code>
             </div>
             <div className="code-actions">
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => void copyText(code).then((ok) => deckStore.toast(ok ? 'Код скопирован' : 'Не удалось скопировать', ok ? 'success' : 'warn'))}>
-                Копировать код
+                <Localized text={t("Копировать код")} />
               </button>
               <button type="button" className="btn btn-primary btn-sm" onClick={ui.openSync}>
-                <Smartphone size={15} /> Подключить устройство
+                <Smartphone size={15} /> <Localized text={t("Подключить устройство")} />
               </button>
             </div>
           </div>
 
           <div className="sync-facts">
             <div><span>Relay</span><strong>MQTT · HiveMQ (WSS)</strong></div>
-            <div><span>Последняя синхронизация</span><strong>{sync.lastSyncAt ? timeAgo(sync.lastSyncAt, snap.now) : 'ещё не было'}</strong></div>
-            <div><span>Устройство</span><strong>{snap.deviceId}</strong></div>
-            <div><span>Шифрование</span><strong>AES-256-GCM · E2E</strong></div>
+            <div><span><Localized text={"Последняя синхронизация"} /></span><strong>{sync.lastSyncAt ? timeAgo(sync.lastSyncAt, snap.now) : 'ещё не было'}</strong></div>
+            <div><span><Localized text={"Устройство"} /></span><strong>{snap.deviceId}</strong></div>
+            <div><span><Localized text={"Шифрование"} /></span><strong>AES-256-GCM · E2E</strong></div>
           </div>
 
           <div className="settings-actions">
             <button type="button" className="btn btn-ghost" onClick={() => void deckStore.syncNow()}>
-              <RefreshCw size={15} className={cn((sync.status === 'syncing' || sync.status === 'connecting') && 'spin')} /> Синхронизировать сейчас
+              <RefreshCw size={15} className={cn((sync.status === 'syncing' || sync.status === 'connecting') && 'spin')} /> <Localized text={t("Синхронизировать сейчас")} />
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => void openWeb()}>
               <ArrowUpRight size={15} /> {isDesktop ? 'Открыть веб-версию с доступом' : 'Скопировать ссылку-приглашение'}
             </button>
             <button type="button" className="btn btn-ghost btn-danger-ghost" onClick={() => setConfirmNew(true)}>
-              Новое пространство
+              <Localized text={t("Новое пространство")} />
             </button>
           </div>
         </section>
@@ -145,8 +155,8 @@ export function SettingsPage() {
         <section className="card settings-card settings-backup-card">
           <div className="card-head">
             <div>
-              <div className="eyebrow"><FileJson size={13} /> Данные</div>
-              <h2 className="card-title">Импорт и экспорт</h2>
+              <div className="eyebrow"><FileJson size={13} /> <Localized text={t("Данные")} /></div>
+              <h2 className="card-title"><Localized text={t("Импорт и экспорт")} /></h2>
             </div>
             <span className="card-note">JSON · CSV</span>
           </div>
@@ -155,20 +165,20 @@ export function SettingsPage() {
             Импорт безопасно объединяет данные с текущими: совпадающие записи разрешаются по времени изменения, ничего не затирается слепо.
           </p>
           <div className="backup-stats">
-            <span><strong>{linksCount}</strong> ссылок</span>
-            <span><strong>{findsCount}</strong> находок</span>
-            <span><strong>{sessionsCount}</strong> сессий</span>
-            <span><strong>{Object.values(snap.doc.watches).filter(isAlive).length}</strong> наблюдений</span>
+            <span><strong>{linksCount}</strong> <Localized text={t("ссылок")} /></span>
+            <span><strong>{findsCount}</strong> <Localized text={t("находок")} /></span>
+            <span><strong>{sessionsCount}</strong> <Localized text={t("сессий")} /></span>
+            <span><strong>{Object.values(snap.doc.watches).filter(isAlive).length}</strong> <Localized text={t("наблюдений")} /></span>
           </div>
           <div className="settings-actions">
             <button type="button" className="btn btn-primary" onClick={() => void deckStore.exportBackup()}>
-              <Download size={15} /> Экспорт JSON
+              <Download size={15} /> <Localized text={t("Экспорт JSON")} />
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => fileRef.current?.click()}>
-              <Upload size={15} /> Импорт JSON
+              <Upload size={15} /> <Localized text={t("Импорт JSON")} />
             </button>
             <button type="button" className="btn btn-ghost" onClick={() => void deckStore.exportCsv()}>
-              <Download size={15} /> Ссылки в CSV
+              <Download size={15} /> <Localized text={t("Ссылки в CSV")} />
             </button>
             <input
               ref={fileRef}
@@ -183,52 +193,52 @@ export function SettingsPage() {
         <section className="card settings-card settings-rhythm-card">
           <div className="card-head">
             <div>
-              <div className="eyebrow"><RefreshCw size={13} /> Ритм</div>
-              <h2 className="card-title">Таймер, цели и автозапуск</h2>
+              <div className="eyebrow"><RefreshCw size={13} /> <Localized text={t("Ритм")} /></div>
+              <h2 className="card-title"><Localized text={t("Таймер, цели и автозапуск")} /></h2>
             </div>
-            <span className="card-note">синхронизируется</span>
+            <span className="card-note"><Localized text={"синхронизируется"} /></span>
           </div>
 
           <div className="form-grid rhythm-grid">
             <label className="field">
-              <span className="field-label">Длительность фокуса</span>
+              <span className="field-label"><Localized text={t("Длительность фокуса")} /></span>
               <select value={settings.focusMin} onChange={(e) => deckStore.updateSettings({ focusMin: Number(e.target.value) })}>
-                {Array.from(new Set([...FOCUS_OPTIONS, settings.focusMin])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} мин</option>)}
+                {Array.from(new Set([...FOCUS_OPTIONS, settings.focusMin])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} <Localized text={"мин"} /></option>)}
               </select>
             </label>
             <label className="field">
-              <span className="field-label">Короткий перерыв</span>
+              <span className="field-label"><Localized text={t("Короткий перерыв")} /></span>
               <select value={settings.breakMin} onChange={(e) => deckStore.updateSettings({ breakMin: Number(e.target.value) })}>
-                {Array.from(new Set([...BREAK_OPTIONS, settings.breakMin])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} мин</option>)}
+                {Array.from(new Set([...BREAK_OPTIONS, settings.breakMin])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} <Localized text={"мин"} /></option>)}
               </select>
             </label>
             <label className="field">
-              <span className="field-label">Длинный отдых</span>
+              <span className="field-label"><Localized text={t("Длинный отдых")} /></span>
               <select value={settings.longBreakMin} onChange={(e) => deckStore.updateSettings({ longBreakMin: Number(e.target.value) })}>
-                {Array.from(new Set([...LONG_OPTIONS, settings.longBreakMin])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} мин</option>)}
+                {Array.from(new Set([...LONG_OPTIONS, settings.longBreakMin])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} <Localized text={"мин"} /></option>)}
               </select>
             </label>
             <label className="field">
-              <span className="field-label">Сессий до длинного отдыха</span>
+              <span className="field-label"><Localized text={t("Сессий до длинного отдыха")} /></span>
               <select value={settings.sessionsBeforeLongBreak} onChange={(e) => deckStore.updateSettings({ sessionsBeforeLongBreak: Number(e.target.value) })}>
-                {Array.from(new Set([...CYCLE_OPTIONS, settings.sessionsBeforeLongBreak])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} сессии</option>)}
+                {Array.from(new Set([...CYCLE_OPTIONS, settings.sessionsBeforeLongBreak])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} <Localized text={t("сессии")} /></option>)}
               </select>
             </label>
             <label className="field">
-              <span className="field-label">Цель сессий в день</span>
+              <span className="field-label"><Localized text={t("Цель сессий в день")} /></span>
               <select value={settings.dailyGoal} onChange={(e) => deckStore.updateSettings({ dailyGoal: Number(e.target.value) })}>
-                {Array.from(new Set([...GOAL_OPTIONS, settings.dailyGoal])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} сессий</option>)}
+                {Array.from(new Set([...GOAL_OPTIONS, settings.dailyGoal])).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} <Localized text={t("сессий")} /></option>)}
               </select>
             </label>
             <div className="field rhythm-toggles">
-              <span className="field-label">Автозапуск</span>
+              <span className="field-label"><Localized text={t("Автозапуск")} /></span>
               <label className="inline-switch">
                 <Switch checked={settings.autoStartBreaks} onChange={(next) => deckStore.updateSettings({ autoStartBreaks: next })} label="Автоматически начинать перерыв" />
-                <span>Перерыв сразу после фокуса</span>
+                <span><Localized text={t("Перерыв сразу после фокуса")} /></span>
               </label>
               <label className="inline-switch">
                 <Switch checked={settings.autoStartFocus} onChange={(next) => deckStore.updateSettings({ autoStartFocus: next })} label="Автоматически начинать фокус" />
-                <span>Фокус сразу после перерыва</span>
+                <span><Localized text={t("Фокус сразу после перерыва")} /></span>
               </label>
             </div>
           </div>
@@ -238,18 +248,18 @@ export function SettingsPage() {
         <section className="card settings-card settings-storage-card">
           <div className="card-head">
             <div>
-              <div className="eyebrow"><HardDrive size={13} /> Устройство</div>
-              <h2 className="card-title">Локальное хранилище</h2>
+              <div className="eyebrow"><HardDrive size={13} /> <Localized text={"Устройство"} /></div>
+              <h2 className="card-title"><Localized text={t("Локальное хранилище")} /></h2>
             </div>
             <span className="card-note">{isDesktop ? 'нативное приложение' : 'браузер'}</span>
           </div>
           <div className="storage-list">
-            <div><span>Хранилище</span><strong><Database size={13} /> {info.storageKind}</strong></div>
-            {info.dbPath && <div className="storage-path"><span>Файл базы</span><code>{info.dbPath}</code></div>}
-            <div><span>Платформа</span><strong>{isDesktop ? `Desktop · ${info.os}` : `Web · ${info.os}`}</strong></div>
-            <div><span>Версия</span><strong>Focus Deck {info.version}</strong></div>
-            <div><span>ID устройства</span><strong>{snap.deviceId}</strong></div>
-            <div><span>Последнее сохранение</span><strong>автоматически, при каждом изменении</strong></div>
+            <div><span><Localized text={t("Хранилище")} /></span><strong><Database size={13} /> {info.storageKind}</strong></div>
+            {info.dbPath && <div className="storage-path"><span><Localized text={t("Файл базы")} /></span><code>{info.dbPath}</code></div>}
+            <div><span><Localized text={t("Платформа")} /></span><strong>{isDesktop ? `Desktop · ${info.os}` : `Web · ${info.os}`}</strong></div>
+            <div><span><Localized text={t("Версия")} /></span><strong>Focus Deck {info.version}</strong></div>
+            <div><span><Localized text={t("ID устройства")} /></span><strong>{snap.deviceId}</strong></div>
+            <div><span><Localized text={t("Последнее сохранение")} /></span><strong><Localized text={"автоматически, при каждом изменении"} /></strong></div>
           </div>
           <p className="settings-note">
             {isDesktop
@@ -261,8 +271,8 @@ export function SettingsPage() {
         <section className="card settings-card settings-download-card">
           <div className="card-head">
             <div>
-              <div className="eyebrow"><Download size={13} /> Загрузка</div>
-              <h2 className="card-title">Скачать для компьютера</h2>
+              <div className="eyebrow"><Download size={13} /> <Localized text={t("Загрузка")} /></div>
+              <h2 className="card-title"><Localized text={t("Скачать для компьютера")} /></h2>
             </div>
             <span className="card-note">{info.version}</span>
           </div>
@@ -276,12 +286,10 @@ export function SettingsPage() {
                 ? 'Скачать для Windows (.exe)'
                 : preferredDownload === 'linux-appimage'
                   ? 'Скачать для Linux (AppImage)'
-                  : preferredDownload === 'linux-deb'
-                    ? 'Скачать для Ubuntu / Debian (.deb)'
-                    : 'Выбрать файл для своей системы'}
+                  : 'Выбрать файл для своей системы'}
             </button>
             <a className="btn btn-ghost" href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
-              <ArrowUpRight size={15} /> Все релизы на GitHub
+              <ArrowUpRight size={15} /> <Localized text={t("Все релизы на GitHub")} />
             </a>
           </div>
           <p className="settings-note">
@@ -293,8 +301,8 @@ export function SettingsPage() {
         <section className="card settings-card settings-opensource-card">
           <div className="card-head">
             <div>
-              <div className="eyebrow"><Github size={13} /> Открытый код</div>
-              <h2 className="card-title">Исходный код и безопасность</h2>
+              <div className="eyebrow"><Github size={13} /> <Localized text={t("Открытый код")} /></div>
+              <h2 className="card-title"><Localized text={"Исходный код и безопасность"} /></h2>
             </div>
             <span className="card-note">{LICENSE_NAME}</span>
           </div>
@@ -305,35 +313,35 @@ export function SettingsPage() {
           <div className="opensource-grid">
             <a className="opensource-link" href={SOURCE_URL} target="_blank" rel="noopener noreferrer" data-link="source">
               <span className="opensource-icon"><Code2 size={17} /></span>
-              <span><strong>Исходный код</strong><small>github.com/tamerlan4566-bot/focus-deck</small></span>
+              <span><strong><Localized text={t("Исходный код")} /></strong><small>github.com/tamerlan4566-bot/focus-deck</small></span>
               <ArrowUpRight size={15} />
             </a>
             <a className="opensource-link" href={LICENSE_URL} target="_blank" rel="noopener noreferrer" data-link="license">
               <span className="opensource-icon"><Scale size={17} /></span>
-              <span><strong>Лицензия {LICENSE_NAME}</strong><small>свободное использование, изменение и распространение</small></span>
+              <span><strong><Localized text={t("Лицензия")} /> {LICENSE_NAME}</strong><small><Localized text={"свободное использование, изменение и распространение"} /></small></span>
               <ArrowUpRight size={15} />
             </a>
             <a className="opensource-link" href={SECURITY_URL} target="_blank" rel="noopener noreferrer" data-link="security">
               <span className="opensource-icon"><ShieldCheck size={17} /></span>
-              <span><strong>Политика безопасности</strong><small>как сообщить об уязвимости и что уже защищено</small></span>
+              <span><strong><Localized text={"Политика безопасности"} /></strong><small><Localized text={"как сообщить об уязвимости и что уже защищено"} /></small></span>
               <ArrowUpRight size={15} />
             </a>
             <a className="opensource-link" href={CONTRIBUTING_URL} target="_blank" rel="noopener noreferrer" data-link="contributing">
               <span className="opensource-icon"><FileJson size={17} /></span>
-              <span><strong>Как помочь проекту</strong><small>сборка из исходников, тесты и пул-реквесты</small></span>
+              <span><strong><Localized text={t("Как помочь проекту")} /></strong><small><Localized text={"сборка из исходников, тесты и пул-реквесты"} /></small></span>
               <ArrowUpRight size={15} />
             </a>
           </div>
           <div className="about-foot">
-            <ShieldCheck size={14} /> Сообщить о проблеме: <a href={ISSUES_URL} target="_blank" rel="noopener noreferrer">GitHub Issues</a>
+            <ShieldCheck size={14} /> <Localized text={t("Сообщить о проблеме:")} /> <a href={ISSUES_URL} target="_blank" rel="noopener noreferrer">GitHub Issues</a>
           </div>
         </section>
 
         <section className="card settings-card settings-about-card">
           <div className="card-head">
             <div>
-              <div className="eyebrow"><ShieldCheck size={13} /> Архитектура</div>
-              <h2 className="card-title">Как разрешаются конфликты</h2>
+              <div className="eyebrow"><ShieldCheck size={13} /> <Localized text={"Архитектура"} /></div>
+              <h2 className="card-title"><Localized text={"Как разрешаются конфликты"} /></h2>
             </div>
           </div>
           <ul className="about-list">
@@ -343,18 +351,18 @@ export function SettingsPage() {
             </li>
             <li>
               <span className="about-num">02</span>
-              <div><strong>Поля важнее файлов</strong><p>Каждое поле записи помечается гибридными логическими часами (HLC). При одновременных правках разных полей сохраняются обе, одного поля — побеждает более поздняя по HLC, при равенстве — устройство с большим ID.</p></div>
+              <div><strong><Localized text={"Поля важнее файлов"} /></strong><p>Каждое поле записи помечается гибридными логическими часами (HLC). При одновременных правках разных полей сохраняются обе, одного поля — побеждает более поздняя по HLC, при равенстве — устройство с большим ID.</p></div>
             </li>
             <li>
               <span className="about-num">03</span>
-              <div><strong>Удаления и офлайн</strong><p>Удаление — тумбстоун, который побеждает конкурентные правки и путешествует вместе с данными. Пока устройство офлайн, изменения копятся локально и уходят при следующем подключении.</p></div>
+              <div><strong><Localized text={"Удаления и офлайн"} /></strong><p>Удаление — тумбстоун, который побеждает конкурентные правки и путешествует вместе с данными. Пока устройство офлайн, изменения копятся локально и уходят при следующем подключении.</p></div>
             </li>
             <li>
               <span className="about-num">04</span>
-              <div><strong>Слепой relay</strong><p>Брокер MQTT хранит один сжатый зашифрованный снимок пространства (AES-256-GCM) и не видит его содержимое. Ключ выводится из кода пространства и никуда не отправляется.</p></div>
+              <div><strong><Localized text={"Слепой relay"} /></strong><p>Брокер MQTT хранит один сжатый зашифрованный снимок пространства (AES-256-GCM) и не видит его содержимое. Ключ выводится из кода пространства и никуда не отправляется.</p></div>
             </li>
           </ul>
-          <div className="about-foot"><Wifi size={14} /> Транспорт: {sync.broker}</div>
+          <div className="about-foot"><Wifi size={14} /> <Localized text={"Транспорт:"} /> {sync.broker}</div>
         </section>
       </div>
 

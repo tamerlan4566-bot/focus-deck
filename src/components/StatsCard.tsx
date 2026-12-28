@@ -1,3 +1,4 @@
+import { Localized } from '../state/language';
 import { ArrowUpRight, Flame, Link2, Timer } from 'lucide-react';
 import { useDeck } from '../state/store';
 import { useUi } from '../state/ui';
@@ -20,8 +21,8 @@ export function StatsCard() {
     <section className="card stats-card" aria-label="Итоги дня">
       <div className="card-head">
         <div>
-          <div className="eyebrow">Сегодня</div>
-          <h2 className="card-title">Ритм дня</h2>
+          <div className="eyebrow"><Localized text={"Сегодня"} /></div>
+          <h2 className="card-title"><Localized text={"Ритм дня"} /></h2>
         </div>
         <span className="stats-goal">{quiet ? 'тихо' : `${Math.round(goalShare)}% цели`}</span>
       </div>
@@ -29,26 +30,26 @@ export function StatsCard() {
       <div className="stats-list">
         <div className="stat-row">
           <span className="stat-icon stat-icon-emerald"><Timer size={16} /></span>
-          <span className="stat-label">Сессии фокуса</span>
+          <span className="stat-label"><Localized text={"Сессии фокуса"} /></span>
           <span className="stat-value">{quiet ? '—' : <>{today.sessions}<small> / {doc.settings.dailyGoal}</small></>}</span>
         </div>
         <div className="stat-row">
           <span className="stat-icon stat-icon-amber"><Flame size={16} /></span>
-          <span className="stat-label">Время в фокусе</span>
+          <span className="stat-label"><Localized text={"Время в фокусе"} /></span>
           <span className="stat-value">{quiet ? '—' : formatDuration(today.minutes)}</span>
         </div>
         <div className="stat-row">
           <span className="stat-icon stat-icon-teal"><Link2 size={16} /></span>
-          <span className="stat-label">Ссылок в работе</span>
+          <span className="stat-label"><Localized text={"Ссылок в работе"} /></span>
           <span className="stat-value">{quiet ? '—' : activeLinks}</span>
         </div>
       </div>
 
       <div className="stats-spark">
         <div className="spark-head">
-          <span className="eyebrow">7 дней</span>
+          <span className="eyebrow"><Localized text={"7 дней"} /></span>
           <button type="button" className="link-btn" onClick={() => ui.navigate('analytics')}>
-            Аналитика <ArrowUpRight size={13} />
+            <Localized text={"Аналитика"} /> <ArrowUpRight size={13} />
           </button>
         </div>
         <div className="spark-bars" aria-hidden="true">

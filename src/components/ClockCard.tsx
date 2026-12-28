@@ -1,3 +1,4 @@
+import { Localized } from '../state/language';
 import { Globe2 } from 'lucide-react';
 import { useDeck } from '../state/store';
 import { formatClock, formatDateLong, timezoneLabel } from '../lib/time';
@@ -13,7 +14,7 @@ export function ClockCard() {
   return (
     <section className="card clock-card" aria-label="Местное время и UTC">
       <div className="clock-head">
-        <div className="eyebrow">Местное время</div>
+        <div className="eyebrow"><Localized text={"Местное время"} /></div>
         <span className="clock-tz">
           <Globe2 size={13} />
           {tz || 'локальный пояс'}

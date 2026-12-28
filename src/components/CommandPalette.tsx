@@ -1,3 +1,4 @@
+import { Localized } from '../state/language';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -400,9 +401,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           )}
         </div>
         <div className="cmd-foot">
-          <span><kbd>↑</kbd><kbd>↓</kbd> навигация</span>
-          <span><kbd>Enter</kbd> выполнить</span>
-          <span><kbd>Ctrl</kbd>+<kbd>K</kbd> открыть / закрыть</span>
+          <span><kbd>↑</kbd><kbd>↓</kbd> <Localized text={"навигация"} /></span>
+          <span><kbd>Enter</kbd> <Localized text={"выполнить"} /></span>
+          <span><kbd>Ctrl</kbd>+<kbd>K</kbd> <Localized text={"открыть / закрыть"} /></span>
         </div>
       </div>
     </div>,

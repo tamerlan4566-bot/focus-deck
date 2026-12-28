@@ -1,3 +1,4 @@
+import { Localized } from '../state/language';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
@@ -152,8 +153,8 @@ export function ExternalAppCard() {
     <section className={cn('card external-card', collapsed && 'is-collapsed', embeddedApp && 'has-window')} aria-label="Внешнее приложение">
       <div className="card-head external-head">
         <div>
-          <div className="eyebrow">Внешнее приложение</div>
-          <h2 className="card-title">Встроенные окна</h2>
+          <div className="eyebrow"><Localized text={"Внешнее приложение"} /></div>
+          <h2 className="card-title"><Localized text={"Встроенные окна"} /></h2>
         </div>
         <div className="external-head-actions">
           <span className={cn('external-badge', desktop ? 'is-desktop' : 'is-web')} title={desktop ? 'Приложения открываются в изолированном встроенном окне' : 'В веб-версии приложения открываются через iframe'}>
@@ -177,7 +178,7 @@ export function ExternalAppCard() {
         <div className="external-form-wrap">
           <div className="external-form">
             <label className="external-field">
-              <span className="external-label">Название</span>
+              <span className="external-label"><Localized text={"Название"} /></span>
               <input
                 ref={nameRef}
                 className="external-input"
@@ -192,7 +193,7 @@ export function ExternalAppCard() {
               />
             </label>
             <label className="external-field external-field-url">
-              <span className="external-label">Ссылка</span>
+              <span className="external-label"><Localized text={"Ссылка"} /></span>
               <input
                 className="external-input mono-input"
                 value={url}
@@ -217,12 +218,12 @@ export function ExternalAppCard() {
             </button>
             <button type="button" className="btn btn-ghost external-tab-action" onClick={openInTab}>
               <ExternalLink size={15} />
-              Открыть во вкладке
+              <Localized text={"Открыть во вкладке"} />
             </button>
             {editingApp && (
               <button type="button" className="btn btn-ghost external-cancel-edit" onClick={resetForm} title="Выйти из редактирования">
                 <X size={14} />
-                Новое приложение
+                <Localized text={"Новое приложение"} />
               </button>
             )}
             <span className="external-hint">
@@ -234,7 +235,7 @@ export function ExternalAppCard() {
           <div className="external-connected">
             <div className="external-connected-head">
               <span className="external-label">
-                Подключённые приложения <b>{apps.length}</b>
+                <Localized text={"Подключённые приложения"} /> <b>{apps.length}</b>
               </span>
               {apps.length > 0 && !editingApp && (
                 <button type="button" className="text-link external-add-another" onClick={addAnother}>
