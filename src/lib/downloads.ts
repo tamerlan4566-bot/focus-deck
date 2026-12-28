@@ -53,8 +53,8 @@ export function downloadAssets(version: string = APP_VERSION): DownloadAsset[] {
   return [
     mk('windows-installer', 'windows', 'Windows · x64', 'Установщик (.exe)', 'NSIS: ярлыки в «Пуск» и на рабочем столе, обновление поверх прошлой версии'),
     mk('windows-portable', 'windows', 'Windows · x64', 'Portable (.exe)', 'Запуск без установки, один файл'),
-    mk('linux-appimage', 'linux', 'Linux · x64', 'AppImage', 'Один файл: chmod +x и запуск, без установки и root'),
     mk('linux-deb', 'linux', 'Linux · x64', 'Debian / Ubuntu (.deb)', 'Установка двойным кликом или sudo apt install ./файл.deb'),
+    mk('linux-appimage', 'linux', 'Linux · x64', 'AppImage', 'Один файл: chmod +x и запуск, без установки и root'),
     mk('linux-tar', 'linux', 'Linux · x64', 'Архив (.tar.gz)', 'Распаковать и запустить focus-deck из папки'),
   ];
 }
@@ -77,10 +77,10 @@ export function detectOsKind(input?: { userAgent?: string; platform?: string }):
   return 'unknown';
 }
 
-/** The asset that fits the detected OS best (Windows → installer, Linux → AppImage). */
-export function recommendedDownloadId(osKind: OsKind): DownloadAssetId | null {
+/** The asset that fits the detected OS best (Windows → installer; Debian/Ubuntu → .deb; other Linux → AppImage). */
+export function recommendedDownloadId(osKind: OsKind, userAgent: string = typeof navigator !== 'undefined' ? navigator.userAgent : ''): DownloadAssetId | null {
   if (osKind === 'windows') return 'windows-installer';
-  if (osKind === 'linux') return 'linux-appimage';
+  if (osKind === 'linux') return /ubuntu|debian/i.test(userAgent) ? 'linux-deb' : 'linux-appimage';
   return null;
 }
 

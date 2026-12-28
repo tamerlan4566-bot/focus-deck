@@ -20,15 +20,15 @@ describe('download links (one click from GitHub Releases)', () => {
     expect(assets.map((a) => a.id)).toEqual([
       'windows-installer',
       'windows-portable',
-      'linux-appimage',
       'linux-deb',
+      'linux-appimage',
       'linux-tar',
     ]);
     expect(assets.map((a) => a.file)).toEqual([
       'FocusDeck-Setup-1.3.0.exe',
       'FocusDeck-Portable-1.3.0.exe',
-      'FocusDeck-1.3.0-Linux-x64.AppImage',
       'FocusDeck-1.3.0-Linux-x64.deb',
+      'FocusDeck-1.3.0-Linux-x64.AppImage',
       'FocusDeck-1.3.0-Linux-x64.tar.gz',
     ]);
     for (const asset of assets) {
@@ -64,6 +64,12 @@ describe('OS detection and recommendation', () => {
     expect(detectOsKind({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140 Safari/537.36', platform: 'Linux x86_64' })).toBe('linux');
     expect(recommendedDownloadId('linux')).toBe('linux-appimage');
     expect(recommendedAsset('linux', '1.3.0')?.file).toBe('FocusDeck-1.3.0-Linux-x64.AppImage');
+  });
+
+  it('recommends the deb package for Ubuntu and Debian', () => {
+    expect(recommendedDownloadId('linux', 'Ubuntu Linux')).toBe('linux-deb');
+    expect(recommendedDownloadId('linux', 'Debian Linux')).toBe('linux-deb');
+    expect(recommendedDownloadId('linux', 'Fedora Linux')).toBe('linux-appimage');
   });
 
   it('does not confuse Android with desktop Linux or iPhone with macOS', () => {

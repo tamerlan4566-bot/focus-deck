@@ -14,7 +14,7 @@ import {
 
 /**
  * One-click downloads from GitHub Releases for Windows and Linux.
- * Detects the visitor's OS and marks the recommended file (Windows → installer, Linux → AppImage).
+ * Detects the visitor's OS and marks the recommended file (Windows → installer, Debian/Ubuntu → .deb, other Linux → AppImage).
  */
 export function DownloadModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const osKind = useMemo(() => detectOsKind(), []);
@@ -34,7 +34,7 @@ export function DownloadModal({ open, onClose }: { open: boolean; onClose: () =>
       <p className="download-lead">
         {recommended ? (
           <>
-            Похоже, у вас <strong>{OS_LABELS[osKind]}</strong> — рекомендуем отмеченный файл.{' '}
+            Похоже, у вас <strong>{OS_LABELS[osKind]}</strong>. {osKind === 'linux' ? 'Для Ubuntu и Debian доступен .deb, для остальных дистрибутивов — AppImage.' : 'Рекомендуем отмеченный файл.'}{' '}
           </>
         ) : (
           <>Автоматически определить систему не удалось — выберите подходящий файл ниже. </>

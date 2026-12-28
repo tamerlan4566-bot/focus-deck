@@ -276,7 +276,9 @@ export function SettingsPage() {
                 ? 'Скачать для Windows (.exe)'
                 : preferredDownload === 'linux-appimage'
                   ? 'Скачать для Linux (AppImage)'
-                  : 'Выбрать файл для своей системы'}
+                  : preferredDownload === 'linux-deb'
+                    ? 'Скачать для Ubuntu / Debian (.deb)'
+                    : 'Выбрать файл для своей системы'}
             </button>
             <a className="btn btn-ghost" href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
               <ArrowUpRight size={15} /> Все релизы на GitHub
