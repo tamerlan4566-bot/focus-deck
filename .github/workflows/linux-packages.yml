@@ -1,0 +1,48 @@
+name: Linux release packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag
+        required: true
+        default: v1.4.1
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Unit tests and web build
+        run: |
+          npm test
+          npm run build
+      - name: Build Linux packages
+        run: npx electron-builder --linux AppImage deb tar.gz --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Upload packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          VERSION="$(node -p "require('./package.json').version")"
+          test "$TAG" = "v$VERSION"
+          cd release
+          files=("FocusDeck-${VERSION}-Linux-x64.AppImage" "FocusDeck-${VERSION}-Linux-x64.deb" "FocusDeck-${VERSION}-Linux-x64.tar.gz")
+          sha256sum "${files[@]}" > SHA256SUMS-linux.txt
+          gh release upload "$TAG" "${files[@]}" SHA256SUMS-linux.txt --clobber
