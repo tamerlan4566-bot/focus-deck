@@ -1,8 +1,13 @@
 // Launches the Electron desktop shell with an isolated profile and verifies:
-// SQLite storage, IPC bridge, sync connection, rendering. Usage: node scripts/qa-electron.mjs [path-to-electron-exe]
+// SQLite storage, IPC bridge, sync connection, rendering, layout lock, the built-in browser,
+// <webview> hardening (attach policy, guest isolation, blocked popups/file:// navigation,
+// permissions, self-signed certificate rejection) and toolbar geometry below native window controls.
+// Usage: node scripts/qa-electron.mjs [path-to-electron-exe]
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
+import https from 'node:https';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
@@ -36,6 +41,29 @@ const browserSite = http.createServer((req, res) => {
     res.end();
     return;
   }
+  if (url.pathname === '/popup-page') {
+    // Popup probe: only loaded by an injected webview that explicitly carries allowpopups.
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(
+      `<!doctype html><html><head><meta charset="utf-8"><title>QA Popup</title></head>` +
+        `<body style="background:#0f1a17;color:#e8f3ee;font-family:sans-serif;padding:28px">` +
+        `<button id="open-popup" onclick="window.__ret = String(window.open('/final', '_blank'))">Открыть окно</button>` +
+        `</body></html>`,
+    );
+    return;
+  }
+  if (url.pathname === '/security') {
+    // Probe page for the <webview> hardening checks: a file:// link the guest must not follow.
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(
+      `<!doctype html><html><head><meta charset="utf-8"><title>QA Security</title></head>` +
+        `<body style="background:#0f1a17;color:#e8f3ee;font-family:sans-serif;padding:28px">` +
+        `<h1 id="browser-heading">QA Security</h1>` +
+        `<a id="file-link" href="file:///C:/Windows/win.ini">Локальный файл</a>` +
+        `</body></html>`,
+    );
+    return;
+  }
   const found = browserPages[url.pathname];
   if (!found) {
     res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -63,15 +91,59 @@ await fs.writeFile(
   'utf8',
 );
 
+// HTTPS site with a self-signed certificate (scripts/fixtures/qa-selfsigned.pfx, CN=127.0.0.1):
+// the built-in browser must reject it and show the failure panel; the main process must log the rejection.
+const HTTPS_PORT = 18325;
+const HTTPS_ORIGIN = `https://127.0.0.1:${HTTPS_PORT}`;
+
 const require = createRequire(import.meta.url);
 const root = process.cwd();
-const exe = process.argv[2] || path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
-const appArgs = process.argv[2] ? [] : ['.'];
+const httpsSite = https.createServer(
+  {
+    pfx: await fs.readFile(path.join(root, 'scripts', 'fixtures', 'qa-selfsigned.pfx')),
+    passphrase: 'focus-deck-qa',
+  },
+  (_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(
+      '<!doctype html><html><head><meta charset="utf-8"><title>QA Self-signed</title></head>' +
+        '<body style="background:#0f1a17;color:#e8f3ee;font-family:sans-serif;padding:28px">' +
+        '<h1 id="browser-heading">QA Self-signed</h1></body></html>',
+    );
+  },
+);
+await new Promise((resolve) => httpsSite.listen(HTTPS_PORT, '127.0.0.1', resolve));
+
+// Packaged executables can be passed as argv[2] or via FD_QA_EXE (handy on Windows where the path has a space).
+const packagedExe = process.env.FD_QA_EXE || process.argv[2] || '';
+const exe = packagedExe || path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
+const appArgs = packagedExe ? [] : ['.'];
 const profile = path.join(root, '.tmp-electron-profile');
+const qaLogFile = path.join(root, '.tmp-qa-electron-events.jsonl');
 const port = 9333;
 
 await fs.rm(profile, { recursive: true, force: true });
 await fs.mkdir(profile, { recursive: true });
+await fs.rm(qaLogFile, { force: true });
+
+/** Reads the main-process diagnostics written because FD_QA_LOG is set for this QA run only. */
+function readQaEvents() {
+  try {
+    const text = fsSync.readFileSync(qaLogFile, 'utf8');
+    const out = [];
+    for (const line of text.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      try {
+        out.push(JSON.parse(line));
+      } catch {
+        // ignore a partially written line
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
 
 let child = null;
 let childExited = true;
@@ -80,7 +152,7 @@ function launchApp() {
   childExited = false;
   child = spawn(exe, [...appArgs, `--remote-debugging-port=${port}`, '--no-sandbox'], {
     cwd: root,
-    env: { ...process.env, FD_USER_DATA: profile },
+    env: { ...process.env, FD_USER_DATA: profile, FD_QA_LOG: qaLogFile, FD_QA_BLOCK_EXTERNAL: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.on('data', (d) => (logs += d.toString()));
@@ -472,7 +544,7 @@ try {
   log('Browser bookmarks HTML import adds http(s) links and skips javascript: ones', imported.found && !imported.bad, imported.countText.replace(/\s+/g, ' ').slice(0, 70));
 
   // ======================================================================
-  // Focus Deck 1.2.0: resizable / draggable cards, edit lock, built-in browser
+  // Focus Deck 1.2.x: resizable / draggable cards, edit lock, built-in browser
   // ======================================================================
   await page.evaluate(() => {
     window.location.hash = '';
@@ -737,6 +809,28 @@ try {
       !firstPage.start,
     `guest="${probe.title}" address=${firstPage.address} status="${firstPage.statusTitle}"`,
   );
+
+  // Main-process diagnostics: the <webview> attach was rewritten to the hardened policy.
+  const eventsFirstPage = readQaEvents();
+  const attachHome = eventsFirstPage.filter((e) => e.event === 'webview-attach' && e.src === `${BROWSER_ORIGIN}/`).pop();
+  const guestsFirstPage = eventsFirstPage.filter((e) => e.event === 'guest-created');
+  log(
+    'will-attach-webview enforces the policy: http(s) only, no preload, sandbox + isolation, webSecurity, own partition',
+    !!attachHome &&
+      attachHome.partition === 'persist:focus-apps' &&
+      attachHome.preload === null &&
+      attachHome.nodeIntegration === false &&
+      attachHome.nodeIntegrationInSubFrames === false &&
+      attachHome.nodeIntegrationInWorker === false &&
+      attachHome.contextIsolation === true &&
+      attachHome.sandbox === true &&
+      attachHome.webSecurity === true &&
+      attachHome.allowRunningInsecureContent === false &&
+      attachHome.webviewTag === false &&
+      guestsFirstPage.length > 0 &&
+      guestsFirstPage.every((g) => g.appPartition === true),
+    `partition=${attachHome?.partition} preload=${attachHome?.preload} node=${attachHome?.nodeIntegration} sandbox=${attachHome?.sandbox} isolation=${attachHome?.contextIsolation} guests=${guestsFirstPage.length}`,
+  );
   await page.screenshot({ path: 'screenshots/electron-browser-v12.png' });
 
   // In-page link click inside the guest: the address bar, title and stack follow the real navigation.
@@ -940,6 +1034,344 @@ try {
     `address=${restoredBack.address}`,
   );
 
+  // ---------------------------------------------------- <webview> hardening + toolbar geometry
+  // Geometry first (viewport 1366×728): the window and every toolbar control must stay below the
+  // 64 px top strip where Electron draws the native minimize / maximize / close buttons.
+  const toolbarGeom = await page2.evaluate(() => {
+    const rectOf = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+    };
+    const vw = window.innerWidth;
+    const controls = ['.browser-address', '.browser-go', '.browser-history-btn', '.browser-external', '.browser-fullscreen', '.browser-close'].map((sel) => ({ sel, r: rectOf(sel) }));
+    // Native titleBarOverlay buttons sit in the top-right ~138×64 CSS px of the window, above web content.
+    const nativeZone = { left: vw - 152, top: 0, right: vw, bottom: 64 };
+    const overlapsNative = (r) => !!r && r.left < nativeZone.right && r.right > nativeZone.left && r.top < nativeZone.bottom && r.bottom > nativeZone.top;
+    const hits = controls.map(({ sel, r }) => {
+      if (!r) return { sel, hitSelf: false, hit: 'missing' };
+      const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      const target = document.querySelector(sel);
+      return {
+        sel,
+        hitSelf: !!el && !!target && (el === target || target.contains(el) || el.contains(target)),
+        hit: el ? String(el.className || el.tagName).slice(0, 40) : 'none',
+      };
+    });
+    const win = rectOf('.browser-window');
+    return {
+      vw,
+      vh: window.innerHeight,
+      win,
+      winOverlapsNative: overlapsNative(win),
+      overlapping: controls.filter((c) => overlapsNative(c.r)).map((c) => c.sel),
+      hits,
+    };
+  });
+  log(
+    'Built-in browser window and every toolbar control sit below the 64 px native title-bar strip; hit-testing reaches each control',
+    toolbarGeom.vw === 1366 &&
+      toolbarGeom.vh === 728 &&
+      toolbarGeom.win.top >= 64 &&
+      !toolbarGeom.winOverlapsNative &&
+      toolbarGeom.overlapping.length === 0 &&
+      toolbarGeom.hits.every((h) => h.hitSelf),
+    `viewport=${toolbarGeom.vw}x${toolbarGeom.vh} win.top=${Math.round(toolbarGeom.win.top)} overlapping=${toolbarGeom.overlapping.join(',') || 'none'} hits=${toolbarGeom.hits.map((h) => (h.hitSelf ? 'ok' : `bad:${h.sel}→${h.hit}`)).join(' ')}`,
+  );
+
+  // Real mouse clicks on the toolbar (no programmatic .click()): the native overlay must not swallow them.
+  await page2.click('.browser-history-btn');
+  const geomHistory = await page2.waitForSelector('.browser-history-panel', { timeout: 4000 }).then(() => true).catch(() => false);
+  await page2.keyboard.press('Escape');
+  await page2.waitForTimeout(250);
+  const geomAfterEsc = await page2.evaluate(() => ({ layer: !!document.querySelector('.browser-layer'), panel: !!document.querySelector('.browser-history-panel') }));
+  await page2.click('.browser-fullscreen');
+  await page2.waitForTimeout(350);
+  const geomFull = await page2.evaluate(() => {
+    const win = document.querySelector('.browser-window');
+    const r = win?.getBoundingClientRect();
+    return {
+      cls: !!win?.classList.contains('is-fullscreen'),
+      top: r ? r.top : 0,
+      left: r ? r.left : 0,
+      right: r ? r.right : 0,
+      bottom: r ? r.bottom : 0,
+      vw: window.innerWidth,
+      vh: window.innerHeight,
+    };
+  });
+  await page2.click('.browser-fullscreen');
+  await page2.waitForTimeout(350);
+  const geomNormal = await page2.evaluate(() => ({
+    cls: !!document.querySelector('.browser-window')?.classList.contains('is-fullscreen'),
+    top: document.querySelector('.browser-window')?.getBoundingClientRect().top || 0,
+  }));
+  log(
+    'Real clicks reach the toolbar: History opens and Escape closes only the dropdown; Fullscreen stays below the native strip',
+    geomHistory &&
+      geomAfterEsc.layer &&
+      !geomAfterEsc.panel &&
+      geomFull.cls &&
+      geomFull.top >= 64 &&
+      geomFull.left >= 10 &&
+      geomFull.right <= geomFull.vw - 10 &&
+      geomFull.bottom <= geomFull.vh - 10 &&
+      !geomNormal.cls &&
+      geomNormal.top >= 64,
+    `history=${geomHistory} fullscreen(top=${Math.round(geomFull.top)},left=${Math.round(geomFull.left)},bottom=${Math.round(geomFull.bottom)}/${geomFull.vh}) normal.top=${Math.round(geomNormal.top)}`,
+  );
+
+  const extBefore = readQaEvents().filter((e) => e.event === 'external-open').length;
+  await page2.click('.browser-external');
+  await page2.waitForTimeout(600);
+  const extEvents = readQaEvents().filter((e) => e.event === 'external-open');
+  log(
+    'The external-open button routes the current URL through the main process (no real browser is launched in QA)',
+    extEvents.length === extBefore + 1 && extEvents[extEvents.length - 1].url === `${BROWSER_ORIGIN}/second` && extEvents[extEvents.length - 1].blockedInQa === true,
+    `opened=${extEvents[extEvents.length - 1]?.url}`,
+  );
+
+  // Real click on "Перейти" with a typed address: the form submits and the view remounts on the new URL.
+  await page2.fill('.browser-address', `${BROWSER_ORIGIN}/`);
+  await page2.click('.browser-go');
+  probe = await probeWebview(page2, '.browser-layer webview.browser-view', (p) => p.heading === 'QA Browser Home' && p.title === 'QA Browser Home');
+  await page2.waitForTimeout(700);
+  const goState = await page2.evaluate(() => ({
+    address: document.querySelector('.browser-address')?.value || '',
+    title: document.querySelector('.browser-status-title')?.textContent || '',
+  }));
+  log(
+    'Real click on "Перейти" navigates the webview and updates the address bar',
+    probe.heading === 'QA Browser Home' && goState.address === `${BROWSER_ORIGIN}/` && goState.title === 'QA Browser Home',
+    `address=${goState.address} title="${goState.title}"`,
+  );
+
+  // Guest page probes: no Node.js, no app bridge.
+  await page2.fill('.browser-address', `${BROWSER_ORIGIN}/security`);
+  await page2.press('.browser-address', 'Enter');
+  probe = await probeWebview(page2, '.browser-layer webview.browser-view', (p) => p.heading === 'QA Security');
+  await page2.waitForTimeout(500);
+  log('Security probe page loads inside the hardened webview', probe.heading === 'QA Security', `heading="${probe.heading}"`);
+
+  const guestEval = (code) =>
+    page2.evaluate((args) => document.querySelector(args.sel).executeJavaScript(args.code), {
+      sel: '.browser-layer webview.browser-view',
+      code,
+    });
+
+  const isolation = await guestEval(`(function () {
+    return {
+      require: typeof require, process: typeof process, module: typeof module, global: typeof global, Buffer: typeof Buffer,
+      bridge: typeof window.focusDeck, bridgeOpen: typeof window.focusDeck?.openExternal,
+      node: typeof process !== 'undefined' && process.versions ? process.versions.node : null
+    };
+  })()`);
+  log(
+    'Guest page has no Node.js integration and no access to the Focus Deck bridge',
+    isolation.require === 'undefined' &&
+      isolation.process === 'undefined' &&
+      isolation.module === 'undefined' &&
+      isolation.global === 'undefined' &&
+      isolation.Buffer === 'undefined' &&
+      isolation.bridge === 'undefined' &&
+      isolation.bridgeOpen === 'undefined' &&
+      isolation.node === null,
+    `require=${isolation.require} process=${isolation.process} module=${isolation.module} global=${isolation.global} bridge=${isolation.bridge}`,
+  );
+
+  // The app's <webview> has no allowpopups attribute, so Electron blocks window.open before any handler runs.
+  const pagesBeforePopup = browser.contexts()[0].pages().length;
+  const popupProbe = await guestEval(`(function () {
+    try {
+      var w = window.open('${BROWSER_ORIGIN}/final', '_blank');
+      return { returned: w === null ? 'null' : typeof w };
+    } catch (e) { return { returned: 'throw', error: String((e && e.message) || e) }; }
+  })()`);
+  await page2.waitForTimeout(1000);
+  const pagesAfterPopup = browser.contexts()[0].pages().length;
+  log(
+    'window.open in the built-in browser webview is blocked outright (no allowpopups): returns null and opens no window',
+    popupProbe.returned === 'null' && pagesAfterPopup === pagesBeforePopup,
+    `returned=${popupProbe.returned} pages=${pagesBeforePopup}→${pagesAfterPopup}`,
+  );
+
+  // Permission requests from guests are denied.
+  const permMark = readQaEvents().length;
+  const notif = await guestEval(`new Promise(function (resolve) {
+    var done = false;
+    var finish = function (v) { if (!done) { done = true; resolve(v); } };
+    setTimeout(function () { finish('timeout'); }, 4000);
+    try {
+      Notification.requestPermission().then(finish).catch(function (e) { finish('error:' + ((e && e.message) || e)); });
+    } catch (e) { finish('throw:' + ((e && e.message) || e)); }
+  })`);
+  await page2.waitForTimeout(400);
+  const permEvents = readQaEvents().slice(permMark).filter((e) => e.event === 'permission-request' || e.event === 'permission-check');
+  log(
+    'Guest Notification.requestPermission() is denied',
+    notif === 'denied' && permEvents.every((e) => e.allowed === false),
+    `result=${notif} events=${permEvents.map((e) => `${e.event}:${e.permission}:${e.allowed}`).join(',') || 'none'}`,
+  );
+
+  // A link to file:// inside a guest does not leave the page (Chromium refuses local resources from http).
+  await guestEval(`(function () { document.getElementById('file-link').click(); return 'clicked'; })()`);
+  await page2.waitForTimeout(700);
+  const afterFileLink = await probeWebview(page2, '.browser-layer webview.browser-view', (p) => p.heading === 'QA Security', 6);
+  log(
+    'A file:// link inside the guest page cannot navigate it away (the page stays on the http(s) site)',
+    afterFileLink.heading === 'QA Security' && afterFileLink.url === `${BROWSER_ORIGIN}/security`,
+    `url=${afterFileLink.url}`,
+  );
+
+  // Injected <webview> elements: bad scheme refused before attach, hostile attributes stripped.
+  // The injected webview carries allowpopups so the guest window.open path can be exercised too.
+  const injectMark = readQaEvents().length;
+  await page2.evaluate((origin) => {
+    const bad = document.createElement('webview');
+    bad.id = 'qa-bad-webview';
+    bad.setAttribute('src', 'file:///C:/Windows/win.ini');
+    document.body.appendChild(bad);
+    const evil = document.createElement('webview');
+    evil.id = 'qa-evil-webview';
+    evil.setAttribute('src', `${origin}/popup-page`);
+    evil.setAttribute('preload', 'file:///C:/Windows/win.ini');
+    evil.setAttribute('nodeintegration', '');
+    evil.setAttribute('webviewtag', '');
+    evil.setAttribute('allowrunninginsecurecontent', '');
+    evil.setAttribute('partition', 'persist:evil');
+    evil.setAttribute('allowpopups', '');
+    evil.style.cssText = 'position:fixed;left:8px;top:8px;width:360px;height:180px;z-index:9999';
+    document.body.appendChild(evil);
+  }, BROWSER_ORIGIN);
+  let popupGuest = null;
+  for (let i = 0; i < 16 && !popupGuest; i++) {
+    await page2.waitForTimeout(400);
+    popupGuest = browser.contexts()[0].pages().find((p) => p.url() === `${BROWSER_ORIGIN}/popup-page`) || null;
+  }
+  let evilReturn = '';
+  let pagesBeforeEvilClick = 0;
+  let pagesAfterEvilClick = 0;
+  if (popupGuest) {
+    pagesBeforeEvilClick = browser.contexts()[0].pages().length;
+    await popupGuest.click('#open-popup');
+    await page2.waitForTimeout(1000);
+    evilReturn = await popupGuest.evaluate(() => window.__ret).catch(() => '');
+    pagesAfterEvilClick = browser.contexts()[0].pages().length;
+  }
+  await page2.evaluate(() => {
+    document.getElementById('qa-bad-webview')?.remove();
+    document.getElementById('qa-evil-webview')?.remove();
+  });
+  await page2.waitForTimeout(700);
+  const injectEvents = readQaEvents().slice(injectMark);
+  const blockedBad = injectEvents.filter((e) => e.event === 'webview-blocked');
+  const attachEvil = injectEvents.filter((e) => e.event === 'webview-attach' && e.src === `${BROWSER_ORIGIN}/popup-page`).pop();
+  const evilGuests = injectEvents.filter((e) => e.event === 'guest-created');
+  log(
+    'Injected <webview> elements are policed: a file:// src is refused before attach; hostile attributes + partition are stripped',
+    blockedBad.some((e) => e.src === 'file:///C:/Windows/win.ini') &&
+      !!attachEvil &&
+      attachEvil.partition === 'persist:focus-apps' &&
+      attachEvil.preload === null &&
+      attachEvil.nodeIntegration === false &&
+      attachEvil.contextIsolation === true &&
+      attachEvil.sandbox === true &&
+      attachEvil.webSecurity === true &&
+      attachEvil.allowRunningInsecureContent === false &&
+      attachEvil.webviewTag === false &&
+      evilGuests.length > 0 &&
+      evilGuests.every((g) => g.appPartition === true),
+    `blocked=${blockedBad.map((e) => e.src).join(',')} evil.partition=${attachEvil?.partition} preload=${attachEvil?.preload} node=${attachEvil?.nodeIntegration} nodeSub=${attachEvil?.nodeIntegrationInSubFrames} nodeWorker=${attachEvil?.nodeIntegrationInWorker} isolation=${attachEvil?.contextIsolation} sandbox=${attachEvil?.sandbox} webSecurity=${attachEvil?.webSecurity} insecure=${attachEvil?.allowRunningInsecureContent} webviewTag=${attachEvil?.webviewTag} guests=${evilGuests.map((g) => g.appPartition).join(',')}`,
+  );
+  log(
+    'Even with allowpopups, a guest window.open is denied as an Electron window and routed to the external browser (logged, not launched)',
+    !!popupGuest &&
+      evilReturn === 'null' &&
+      pagesBeforeEvilClick > 0 &&
+      pagesAfterEvilClick === pagesBeforeEvilClick &&
+      injectEvents.some((e) => e.event === 'guest-popup' && e.url === `${BROWSER_ORIGIN}/final`) &&
+      injectEvents.some((e) => e.event === 'external-open' && e.url === `${BROWSER_ORIGIN}/final` && e.blockedInQa === true),
+    `returned=${evilReturn || 'n/a'} pages=${pagesBeforeEvilClick}→${pagesAfterEvilClick} events=${injectEvents.filter((e) => e.event === 'guest-popup' || e.event === 'external-open').map((e) => e.event).join(',')}`,
+  );
+
+  // Programmatic webview.loadURL('file://…') bypasses will-navigate; the session-level file protocol
+  // handler must prevent the guest from reading local files.
+  const fileLoadMark = readQaEvents().length;
+  const fileLoad = await page2.evaluate(async () => {
+    const wv = document.querySelector('.browser-layer webview.browser-view');
+    try {
+      await Promise.race([wv.loadURL('file:///C:/Windows/win.ini'), new Promise((r) => setTimeout(() => r('timeout'), 3000))]);
+    } catch {
+      // a rejected load is fine too
+    }
+    await new Promise((r) => setTimeout(r, 700));
+    try {
+      return await wv.executeJavaScript('document.body ? document.body.innerText.slice(0, 300) : ""');
+    } catch (e) {
+      return 'probe-error: ' + String((e && e.message) || e);
+    }
+  });
+  const fileBlocked = readQaEvents().slice(fileLoadMark).filter((e) => e.event === 'guest-request-blocked' && e.scheme === 'file');
+  log(
+    'Programmatic webview.loadURL(file:///C:/Windows/win.ini) cannot read local files: the app session answers with a 403 block page',
+    fileBlocked.some((e) => e.url === 'file:///C:/Windows/win.ini') && !fileLoad.includes('[fonts]') && !fileLoad.includes('16-bit app support') && fileLoad.includes('Локальные файлы недоступны'),
+    `blocked=${fileBlocked.map((e) => e.url).join(',')} body="${fileLoad.slice(0, 46)}…"`,
+  );
+
+  // Self-signed HTTPS: the main process rejects the certificate and the UI explains the failure.
+  const sslMark = readQaEvents().length;
+  await page2.fill('.browser-address', `${HTTPS_ORIGIN}/`);
+  await page2.press('.browser-address', 'Enter');
+  const failureShown = await page2.waitForSelector('.browser-failure[data-browser-error="load"]', { timeout: 12000 }).then(() => true).catch(() => false);
+  await page2.waitForTimeout(400);
+  const sslState = await page2.evaluate(() => ({
+    failure: document.querySelector('.browser-failure[data-browser-error="load"]')?.textContent || '',
+    address: document.querySelector('.browser-address')?.value || '',
+    loading: !!document.querySelector('.browser-loading'),
+    retry: !!document.querySelector('.browser-failure .browser-retry'),
+    external: !!document.querySelector('.browser-failure .browser-open-external'),
+  }));
+  const sslEvents = readQaEvents().slice(sslMark);
+  const certEvents = sslEvents.filter((e) => e.event === 'certificate-error' && e.url === `${HTTPS_ORIGIN}/`);
+  log(
+    'Self-signed HTTPS is rejected: certificate-error is logged (never bypassed) and the failure panel offers Retry / Open externally',
+    failureShown &&
+      sslState.failure.includes('Не удалось открыть страницу') &&
+      /код -\d+/.test(sslState.failure) &&
+      sslState.retry &&
+      sslState.external &&
+      !sslState.loading &&
+      sslState.address === `${HTTPS_ORIGIN}/` &&
+      certEvents.some((e) => e.type === 'webview' && e.isMainFrame === true && e.error !== 0),
+    `certErrors=${certEvents.length} error=${certEvents[0]?.error} failure="${sslState.failure.replace(/\s+/g, ' ').slice(0, 78)}…"`,
+  );
+
+  const sslExtMark = readQaEvents().length;
+  await page2.click('.browser-failure .browser-open-external');
+  await page2.waitForTimeout(500);
+  const sslExt = readQaEvents().slice(sslExtMark).filter((e) => e.event === 'external-open');
+  log(
+    'The SSL failure panel opens the rejected URL externally through the main process (logged, not launched)',
+    sslExt.length === 1 && sslExt[0].url === `${HTTPS_ORIGIN}/` && sslExt[0].blockedInQa === true,
+    `opened=${sslExt[0]?.url}`,
+  );
+
+  await page2.fill('.browser-address', `${BROWSER_ORIGIN}/final`);
+  await page2.press('.browser-address', 'Enter');
+  probe = await probeWebview(page2, '.browser-layer webview.browser-view', (p) => p.heading === 'QA Browser Final' && p.title === 'QA Browser Final');
+  await page2.waitForTimeout(700);
+  const recoveredDesk = await page2.evaluate(() => ({
+    failure: !!document.querySelector('.browser-failure'),
+    address: document.querySelector('.browser-address')?.value || '',
+    title: document.querySelector('.browser-status-title')?.textContent || '',
+  }));
+  log(
+    'After the rejected certificate the built-in browser recovers on a normal page',
+    probe.heading === 'QA Browser Final' && !recoveredDesk.failure && recoveredDesk.address === `${BROWSER_ORIGIN}/final` && recoveredDesk.title === 'QA Browser Final',
+    `heading="${probe.heading}" title="${recoveredDesk.title}"`,
+  );
+
   // Close the browser window from its X button, then unlock and confirm the overview handles are back.
   await page2.click('.browser-close');
   await page2.waitForTimeout(500);
@@ -965,9 +1397,12 @@ try {
   if (child && !childExited) child.kill();
   appServer.close();
   browserSite.close();
+  httpsSite.closeAllConnections?.();
+  httpsSite.close();
   await new Promise((r) => setTimeout(r, 1500));
   await fs.rm(profile, { recursive: true, force: true }).catch(() => {});
   await fs.rm(bookmarkFile, { force: true }).catch(() => {});
+  await fs.rm(qaLogFile, { force: true }).catch(() => {});
 }
 
 const failed = results.filter((r) => !r.ok);

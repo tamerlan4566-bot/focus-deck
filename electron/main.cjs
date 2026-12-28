@@ -391,6 +391,8 @@ function createWindow() {
     webPreferences.webviewTag = false;
     webPreferences.spellcheck = false;
     webPreferences.navigateOnDragDrop = false;
+    // The guest's session comes from webPreferences; params is kept in sync for logs/tools that read it.
+    webPreferences.partition = APP_PARTITION;
     params.partition = APP_PARTITION;
     qaLog('webview-attach', {
       src: params.src,
@@ -424,7 +426,9 @@ function hardenGuest(contents) {
     if (isHttpUrl(url)) void openExternalUrl(url).catch(() => {});
     return { action: 'deny' };
   });
-  // Guests may navigate among http(s) pages (logins, redirects), but never to file:// or custom schemes.
+  // Guests may navigate among http(s) pages (logins, redirects). Renderer-initiated navigations that
+  // Electron reports are restricted to http(s); the file:// scheme is additionally disabled for the
+  // whole app session below, which also covers programmatic webview.loadURL() (it skips will-navigate).
   contents.on('will-navigate', (event, url) => {
     if (!isHttpUrl(url)) {
       qaLog('guest-navigate-blocked', { url });
@@ -442,7 +446,7 @@ function hardenGuest(contents) {
 function setupAppSession() {
   const ses = session.fromPartition(APP_PARTITION);
   appSession = ses;
-  // Connected apps get a normal browser-like session, minus privileged permissions.
+  // Connected apps get a browser-like session, minus privileged permissions and without local file access.
   const allowed = new Set(['clipboard-sanitized-write', 'fullscreen']);
   ses.setPermissionRequestHandler((_wc, permission, callback) => {
     const ok = allowed.has(permission);
@@ -450,6 +454,19 @@ function setupAppSession() {
     callback(ok);
   });
   ses.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
+  // file:// is disabled for the embedded-app session: even a programmatic webview.loadURL('file://…')
+  // from the app renderer (which bypasses will-navigate) cannot read local files in a guest.
+  try {
+    ses.protocol.handle('file', (request) => {
+      qaLog('guest-request-blocked', { url: request.url, scheme: 'file' });
+      return new Response('Локальные файлы недоступны во встроенных приложениях', {
+        status: 403,
+        headers: { 'content-type': 'text/plain; charset=utf-8' },
+      });
+    });
+  } catch (err) {
+    qaLog('guest-protocol-error', { message: String((err && err.message) || err) });
+  }
 }
 
 function registerHotkeys() {

@@ -145,11 +145,26 @@ try {
   }));
   log('Ctrl+K palette navigates to a section by keyboard', paletteTop === 'Аналитика' && nav.hash === '#/analytics' && nav.heading.startsWith('Аналитик') && !nav.palette, `${paletteTop} → ${nav.hash} / ${nav.heading}`);
 
-  // Palette runs timer commands too.
-  await page.keyboard.press('Control+K');
-  await page.waitForSelector('.cmd-palette');
-  await page.keyboard.type('запустить таймер');
-  await page.waitForTimeout(200);
+  // Palette runs timer commands too. Open it with Ctrl+K, then fill the query through the real input
+  // (fill avoids losing the first keystroke if the portal focuses a tick later) and confirm a match.
+  const openPalette = async (query) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (!(await page.evaluate(() => !!document.querySelector('.cmd-palette')))) {
+        await page.keyboard.press('Control+K');
+      }
+      await page.waitForSelector('.cmd-palette', { timeout: 4000 });
+      const input = page.locator('.cmd-palette input').first();
+      await input.click();
+      await input.fill(query);
+      await page.waitForTimeout(220);
+      const top = await page.evaluate(() => document.querySelector('.cmd-item strong')?.textContent || '');
+      if (top) return top;
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
+    }
+    return '';
+  };
+  const startLabel = await openPalette('запустить таймер');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(400);
   const readRuntime = () =>
@@ -171,14 +186,10 @@ try {
         }),
     );
   const runningAfterStart = await readRuntime();
-  log('Palette command starts the timer', runningAfterStart === true, String(runningAfterStart));
-  await page.keyboard.press('Control+K');
-  await page.waitForSelector('.cmd-palette');
-  await page.keyboard.type('пауза таймера');
-  await page.waitForTimeout(200);
-  const pauseLabel = await page.evaluate(() => document.querySelector('.cmd-item strong')?.textContent || '');
+  log('Palette command starts the timer', startLabel === 'Запустить таймер' && runningAfterStart === true, `${startLabel} → ${runningAfterStart}`);
+  const pauseLabel = await openPalette('пауза таймера');
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(350);
+  await page.waitForTimeout(400);
   const runningAfterPause = await readRuntime();
   log('Palette command pauses the timer', pauseLabel === 'Пауза таймера' && runningAfterPause === false, `${pauseLabel} → ${runningAfterPause}`);
 
@@ -200,6 +211,56 @@ try {
   await page.waitForTimeout(900);
   const persisted = await page.evaluate(() => Array.from(document.querySelectorAll('.link-title')).some((el) => (el.textContent || '').includes('Веб-закладка QA')));
   log('Imported bookmark survives a reload (stored locally)', persisted);
+
+  // 1.2.x additions: three new background atmospheres and the timer "Быстрый старт".
+  await page.evaluate(() => {
+    window.location.hash = '';
+  });
+  await page.waitForSelector('.overview-grid .ov-card', { timeout: 15000 });
+  await page.waitForTimeout(700);
+  const soundLabels = await page.evaluate(() => Array.from(document.querySelectorAll('.sound-option')).map((el) => (el.textContent || '').trim()));
+  await page.click('.sound-option.sound-ocean');
+  await page.waitForTimeout(350);
+  const oceanState = await page.evaluate(() => ({
+    active: (document.querySelector('.sound-option.is-active')?.textContent || '').trim(),
+    state: document.querySelector('.sound-state')?.textContent || '',
+  }));
+  await page.click('.sound-option.sound-fire');
+  await page.waitForTimeout(350);
+  const fireState = await page.evaluate(() => ({
+    active: (document.querySelector('.sound-option.is-active')?.textContent || '').trim(),
+    state: document.querySelector('.sound-state')?.textContent || '',
+  }));
+  log(
+    'Sound card offers six atmospheres including Костёр / Ветер / Океан and switches between them',
+    ['Тишина', 'Дождь', 'Розовый шум', 'Костёр', 'Ветер', 'Океан'].every((l) => soundLabels.includes(l)) &&
+      oceanState.active === 'Океан' &&
+      oceanState.state.includes('волн') &&
+      fireState.active === 'Костёр' &&
+      fireState.state.includes('огня'),
+    `options=${soundLabels.join(' / ')} state="${fireState.state}"`,
+  );
+
+  const timerBefore = await page.evaluate(() => ({
+    quick: !!document.querySelector('.btn-quick-start'),
+    pause: !!document.querySelector('.btn-timer.is-pause'),
+  }));
+  if (timerBefore.quick) await page.click('.btn-quick-start');
+  await page.waitForTimeout(500);
+  const timerAfter = await page.evaluate(() => ({
+    quick: !!document.querySelector('.btn-quick-start'),
+    pause: !!document.querySelector('.btn-timer.is-pause'),
+    label: (document.querySelector('.btn-timer')?.textContent || '').trim(),
+  }));
+  const runningAfterQuick = await readRuntime();
+  if (timerAfter.pause) await page.click('.btn-timer.is-pause');
+  await page.waitForTimeout(350);
+  const runningAfterQuickPause = await readRuntime();
+  log(
+    '"Быстрый старт" starts focus in one click from the timer card and the same button pauses it',
+    timerBefore.quick && !timerBefore.pause && !timerAfter.quick && timerAfter.pause && runningAfterQuick === true && runningAfterQuickPause === false,
+    `quick=${timerBefore.quick}→pauseBtn="${timerAfter.label}"→running=${runningAfterQuick}→paused=${runningAfterQuickPause === false}`,
+  );
 
   log('No CSP violations or page errors caused by the new features', consoleIssues.length === 0, consoleIssues.slice(0, 2).join(' || '));
   await browser.close().catch(() => {});

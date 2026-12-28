@@ -1,5 +1,7 @@
-// Web QA for Focus Deck 1.2.0 (PWA build): resizable / reorderable cards with persisted layout,
-// edit lock, built-in browser window (iframe + address bar + back/forward/reload + local history).
+// Web QA for Focus Deck 1.2.x (PWA build): resizable / reorderable cards with persisted layout,
+// edit lock, built-in browser window (iframe + address bar + back/forward/reload + local history),
+// and the measured limits of the web iframe: exact sandbox tokens, X-Frame-Options / CSP refusals,
+// redirects, blocked top-navigation and the 12-second timeout panel for hung pages.
 // Usage: start `npx vite preview --host 127.0.0.1 --port 4180 --strictPort`, then `node scripts/qa-v12-web.mjs`.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -18,8 +20,48 @@ const pages = {
   '/second': { title: 'QA Browser Second', heading: 'QA Browser Second' },
   '/final': { title: 'QA Browser Final', heading: 'QA Browser Final' },
 };
+// Hits on /beacon prove whether a frame-blocked document requested any subresources.
+const beaconHits = { xfo: 0, csp: 0 };
+// Held-open responses for the hung-page timeout test.
+const hangResponses = new Set();
 const site = http.createServer((req, res) => {
   const url = new URL(req.url, SITE);
+  if (url.pathname === '/beacon') {
+    const route = url.searchParams.get('route') || '';
+    if (route in beaconHits) beaconHits[route] += 1;
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+  if (url.pathname === '/hang') {
+    hangResponses.add(res);
+    res.on('close', () => hangResponses.delete(res));
+    return; // accept the request and never answer
+  }
+  if (url.pathname === '/xfo' || url.pathname === '/csp') {
+    const key = url.pathname.slice(1);
+    const headers = { 'Content-Type': 'text/html; charset=utf-8' };
+    if (key === 'xfo') headers['X-Frame-Options'] = 'DENY';
+    else headers['Content-Security-Policy'] = "frame-ancestors 'none'";
+    res.writeHead(200, headers);
+    res.end(
+      `<!doctype html><html><head><meta charset="utf-8"><title>QA ${key.toUpperCase()}</title></head>` +
+        `<body style="background:#0b1210;color:#e8f3ee;font-family:sans-serif;padding:24px">` +
+        `<h1 id="browser-heading">QA ${key.toUpperCase()}</h1><img src="/beacon?route=${key}" alt="">` +
+        `<script>fetch('/beacon?route=${key}').catch(function () {})</script></body></html>`,
+    );
+    return;
+  }
+  if (url.pathname === '/toplevel') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(
+      `<!doctype html><html><head><meta charset="utf-8"><title>QA Top</title></head>` +
+        `<body style="background:#0b1210;color:#e8f3ee;font-family:sans-serif;padding:24px">` +
+        `<h1 id="browser-heading">QA Top</h1><a id="top-link" href="/final" target="_top">Наверх</a>` +
+        `<script>try { top.location.href = '/final'; } catch (e) {}</script></body></html>`,
+    );
+    return;
+  }
   if (url.pathname === '/redirect') {
     res.writeHead(302, { Location: '/final' });
     res.end();
@@ -134,8 +176,16 @@ try {
   });
   const page = browser.pages()[0] || (await browser.newPage());
   const consoleIssues = [];
+  // Console refusals that Chrome itself prints for X-Frame-Options / CSP frame-ancestors pages.
+  // They are expected guest-page diagnostics, so they are counted separately from app errors.
+  const expectedFrameRefusals = [];
   page.on('console', (msg) => {
     const text = msg.text();
+    const frameRefusal = /Refused to display .*X-Frame-Options|Framing .*violates the following Content Security Policy directive.*frame-ancestors/i.test(text);
+    if (msg.type() === 'error' && frameRefusal) {
+      expectedFrameRefusals.push(text.slice(0, 200));
+      return;
+    }
     if (msg.type() === 'error' && /content security policy|frame-ancestors|refused to (frame|connect|load|execute)|violates/i.test(text)) {
       consoleIssues.push(text.slice(0, 200));
     }
@@ -649,6 +699,208 @@ try {
   const closedState = await page.evaluate(() => ({ layer: !!document.querySelector('.browser-layer'), topbarOn: !!document.querySelector('.topbar-browser.is-on') }));
   log('Reopening resumes the last page and the X button closes the window', reopenedWin.src === `${SITE}/second` && !reopenedWin.start && closeOk && !closedState.layer && !closedState.topbarOn, `src=${reopenedWin.src}`);
 
+  // ---------------------------------------------------- web iframe: sandbox, refusals, redirect, timeout
+  await page.click('.topbar-browser');
+  await page.waitForSelector('.browser-layer', { timeout: 4000 });
+  await page.waitForTimeout(700);
+  const embedSandbox = await page.evaluate(() => {
+    const iframe = document.querySelector('iframe.browser-view');
+    const tokens = (iframe?.getAttribute('sandbox') || '').split(/\s+/).filter(Boolean).sort();
+    return {
+      isIframe: !!iframe,
+      tokens,
+      dataSandbox: iframe?.getAttribute('data-sandbox') || '',
+      sandbox: iframe?.getAttribute('sandbox') || '',
+      referrerPolicy: iframe?.getAttribute('referrerpolicy') || '',
+      allow: iframe?.getAttribute('allow') || '',
+      src: iframe?.getAttribute('src') || '',
+    };
+  });
+  const expectedTokens = ['allow-downloads', 'allow-forms', 'allow-modals', 'allow-popups', 'allow-popups-to-escape-sandbox', 'allow-same-origin', 'allow-scripts'];
+  log(
+    'Web iframe sandbox is minimal and explicit: scripts/forms/popups only, no top-navigation, no-referrer',
+    embedSandbox.isIframe &&
+      embedSandbox.tokens.join(' ') === expectedTokens.join(' ') &&
+      embedSandbox.dataSandbox === embedSandbox.sandbox &&
+      embedSandbox.referrerPolicy === 'no-referrer' &&
+      embedSandbox.allow === 'clipboard-write; fullscreen' &&
+      !/top-navigation/.test(embedSandbox.sandbox),
+    `tokens=${embedSandbox.tokens.join(' ')} referrer=${embedSandbox.referrerPolicy} allow="${embedSandbox.allow}"`,
+  );
+
+  const goWeb = async (url) => {
+    await page.fill('.browser-address', url);
+    await page.press('.browser-address', 'Enter');
+    await page.waitForFunction((u) => (document.querySelector('iframe.browser-view')?.getAttribute('src') || '') === u, url, { timeout: 8000 });
+    await page.waitForTimeout(600);
+  };
+
+  // X-Frame-Options: DENY — Chrome fires `load` anyway (measured), so the hint is the only in-app signal.
+  await goWeb(`${SITE}/xfo`);
+  await page.waitForTimeout(900);
+  const xfoState = await page.evaluate(() => ({
+    view: !!document.querySelector('iframe.browser-view'),
+    hint: document.querySelector('.browser-webhint')?.textContent || '',
+    hintOpen: !!document.querySelector('.browser-webhint-open'),
+    failure: document.querySelector('[data-browser-error]')?.getAttribute('data-browser-error') || '',
+    loading: !!document.querySelector('.browser-loading'),
+    address: document.querySelector('.browser-address')?.value || '',
+  }));
+  log(
+    'X-Frame-Options: DENY page is blocked by Chrome, requests no subresources, and the hint stays visible',
+    xfoState.view &&
+      xfoState.hint.includes('X-Frame-Options') &&
+      xfoState.hintOpen &&
+      !xfoState.failure &&
+      !xfoState.loading &&
+      xfoState.address === `${SITE}/xfo` &&
+      beaconHits.xfo === 0,
+    `beacon=${beaconHits.xfo} failure="${xfoState.failure}" hint="${xfoState.hint.replace(/\s+/g, ' ').slice(0, 52)}…"`,
+  );
+
+  // The hint's external-open link really opens the blocked page in a separate browser tab.
+  const popupPromise = browser.waitForEvent('page', { timeout: 5000 }).catch(() => null);
+  await page.click('.browser-webhint-open');
+  const popup = await popupPromise;
+  let popupUrl = '';
+  if (popup) {
+    await popup.waitForLoadState('domcontentloaded').catch(() => {});
+    popupUrl = popup.url();
+    await popup.close().catch(() => {});
+  }
+  await page.bringToFront().catch(() => {});
+  log(
+    'The hint\'s "Откройте в системном браузере" opens the blocked page in a separate browser tab',
+    popupUrl === `${SITE}/xfo`,
+    popupUrl ? `popup=${popupUrl}` : 'no popup',
+  );
+
+  // CSP frame-ancestors 'none'.
+  await goWeb(`${SITE}/csp`);
+  await page.waitForTimeout(900);
+  const cspState = await page.evaluate(() => ({
+    view: !!document.querySelector('iframe.browser-view'),
+    hint: document.querySelector('.browser-webhint')?.textContent || '',
+    failure: document.querySelector('[data-browser-error]')?.getAttribute('data-browser-error') || '',
+    address: document.querySelector('.browser-address')?.value || '',
+  }));
+  log(
+    'CSP frame-ancestors \'none\' page is blocked, requests no subresources, and keeps the explanatory hint',
+    cspState.view && cspState.hint.includes('X-Frame-Options') && !cspState.failure && cspState.address === `${SITE}/csp` && beaconHits.csp === 0,
+    `beacon=${beaconHits.csp} failure="${cspState.failure}"`,
+  );
+
+  // Top-level navigation attempts from the sandboxed page are ignored.
+  await goWeb(`${SITE}/toplevel`);
+  await page.waitForTimeout(1200);
+  const topFrame = page.frames().find((f) => f.url() === `${SITE}/toplevel`);
+  const topHeading = (await topFrame?.textContent('#browser-heading', { timeout: 3000 }).catch(() => '')) || '';
+  const topState = await page.evaluate(() => ({
+    layer: !!document.querySelector('.browser-layer'),
+    iframeSrc: document.querySelector('iframe.browser-view')?.getAttribute('src') || '',
+    address: document.querySelector('.browser-address')?.value || '',
+  }));
+  log(
+    'A sandboxed page cannot navigate the top window: target=_top and top.location are ignored',
+    !!topFrame && topHeading === 'QA Top' && topState.layer && topState.iframeSrc === `${SITE}/toplevel` && topState.address === `${SITE}/toplevel` && !page.url().includes('/final'),
+    `frame="${topHeading}" appUrl=${page.url()}`,
+  );
+
+  // Server redirect inside the iframe: content follows to /final, address bar keeps the entered URL.
+  await goWeb(`${SITE}/redirect`);
+  await page.waitForTimeout(1300);
+  const redirectFrame = page.frames().find((f) => f.url() === `${SITE}/final`);
+  const redirectText = (await redirectFrame?.textContent('#browser-heading', { timeout: 4000 }).catch(() => '')) || '';
+  const redirectState = await page.evaluate(() => ({
+    iframeSrc: document.querySelector('iframe.browser-view')?.getAttribute('src') || '',
+    address: document.querySelector('.browser-address')?.value || '',
+    statusTitle: document.querySelector('.browser-status-title')?.textContent || '',
+    hint: !!document.querySelector('.browser-webhint'),
+  }));
+  log(
+    'iframe redirects reach the final page; the address bar keeps the entered URL (browser hides the final iframe URL)',
+    redirectText === 'QA Browser Final' &&
+      redirectState.iframeSrc === `${SITE}/redirect` &&
+      redirectState.address === `${SITE}/redirect` &&
+      redirectState.statusTitle === 'Redirect — 127.0.0.1' &&
+      redirectState.hint,
+    `frame="/final" text="${redirectText}" address=${redirectState.address} title="${redirectState.statusTitle}"`,
+  );
+
+  // Hung server: loading overlay, then after 12 s an explicit panel with Retry / Open externally.
+  await goWeb(`${SITE}/hang`);
+  const hangStart = await page.evaluate(() => ({
+    loading: !!document.querySelector('.browser-loading'),
+    failure: document.querySelector('[data-browser-error]')?.getAttribute('data-browser-error') || '',
+  }));
+  await page.waitForSelector('.browser-web-failure', { timeout: 16000 });
+  const hangState = await page.evaluate(() => ({
+    loading: !!document.querySelector('.browser-loading'),
+    failure: document.querySelector('.browser-web-failure')?.getAttribute('data-browser-error') || '',
+    text: document.querySelector('.browser-web-failure')?.textContent || '',
+    retry: !!document.querySelector('.browser-web-failure .browser-retry'),
+    external: !!document.querySelector('.browser-web-failure .browser-open-external'),
+    hint: !!document.querySelector('.browser-webhint'),
+    iframe: !!document.querySelector('iframe.browser-view'),
+  }));
+  log(
+    'A hung page shows the loading overlay, then after 12 s "Страница не открылась" with Retry / Open externally',
+    hangStart.loading &&
+      !hangStart.failure &&
+      !hangState.loading &&
+      hangState.failure === 'web-timeout' &&
+      hangState.text.includes('Страница не открылась во встроенном окне') &&
+      hangState.text.includes('12 секунд') &&
+      hangState.retry &&
+      hangState.external &&
+      !hangState.hint &&
+      hangState.iframe,
+    `timeout="${hangState.failure}" text="${hangState.text.replace(/\s+/g, ' ').slice(0, 56)}…"`,
+  );
+  await page.screenshot({ path: 'screenshots/web-browser-timeout-v12.png' });
+
+  await page.click('.browser-web-failure .browser-retry');
+  await page.waitForFunction(() => !!document.querySelector('.browser-loading') && !document.querySelector('.browser-web-failure'), null, { timeout: 5000 });
+  const retryState = await page.evaluate(() => ({
+    loading: !!document.querySelector('.browser-loading'),
+    failure: !!document.querySelector('.browser-web-failure'),
+    hint: !!document.querySelector('.browser-webhint'),
+  }));
+  log('Retry remounts the iframe and shows the loading overlay again', retryState.loading && !retryState.failure && retryState.hint, `loading=${retryState.loading} hint=${retryState.hint}`);
+
+  // Recover with a normal page: the browser stays usable after the timeout.
+  await goWeb(`${SITE}/final`);
+  await page.waitForTimeout(900);
+  const recoveredFrame = page.frames().find((f) => f.url() === `${SITE}/final`);
+  const recoveredText = (await recoveredFrame?.textContent('#browser-heading', { timeout: 4000 }).catch(() => '')) || '';
+  const recovered = await page.evaluate(() => ({
+    loading: !!document.querySelector('.browser-loading'),
+    failure: !!document.querySelector('.browser-web-failure'),
+    hint: !!document.querySelector('.browser-webhint'),
+    statusTitle: document.querySelector('.browser-status-title')?.textContent || '',
+  }));
+  log(
+    'After the timeout a normal page loads again in the same window',
+    recoveredText === 'QA Browser Final' && !recovered.loading && !recovered.failure && recovered.hint && recovered.statusTitle === 'Final — 127.0.0.1',
+    `frame="${recoveredText}" title="${recovered.statusTitle}"`,
+  );
+
+  // URL-derived titles keep working for pages touched during the embedding tests.
+  await page.click('.browser-history-btn');
+  await page.waitForSelector('.browser-history-panel', { timeout: 4000 });
+  const embedTitles = await page.evaluate(() => Array.from(document.querySelectorAll('.browser-history-panel .browser-history-open strong')).map((el) => el.textContent));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  log(
+    'Web history keeps URL-derived titles for the embedding test pages',
+    embedTitles[0] === 'Final — 127.0.0.1' &&
+      ['Xfo — 127.0.0.1', 'Csp — 127.0.0.1', 'Toplevel — 127.0.0.1', 'Redirect — 127.0.0.1', 'Hang — 127.0.0.1'].every((t) => embedTitles.includes(t)),
+    embedTitles.slice(0, 8).join(' / '),
+  );
+  await page.click('.browser-close');
+  await page.waitForTimeout(400);
+  log('The embedding test window closes cleanly', await page.evaluate(() => !document.querySelector('.browser-layer')));
+
   // Palette commands: lock + browser open.
   await page.keyboard.press('Control+K');
   await page.waitForSelector('.cmd-palette', { timeout: 4000 });
@@ -671,14 +923,23 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(250);
 
+  // Chrome's own refusals for the deliberately unembeddable test pages must be visible in the console
+  // (they are what makes detection impossible from the parent) and must not leak into app errors.
+  log(
+    'Chrome logged its own X-Frame-Options and frame-ancestors refusals for the guest pages',
+    expectedFrameRefusals.some((t) => /X-Frame-Options/i.test(t)) && expectedFrameRefusals.some((t) => /frame-ancestors/i.test(t)),
+    `${expectedFrameRefusals.length} refusal(s)`,
+  );
   // Lock the app again so the stored state is left consistent, then check no console errors.
-  log('No CSP violations or page errors caused by the new features', consoleIssues.length === 0, consoleIssues.slice(0, 2).join(' || '));
+  log('No unexpected CSP violations or page errors caused by the app', consoleIssues.length === 0, consoleIssues.slice(0, 2).join(' || '));
   await browser.close().catch(() => {});
 } catch (err) {
   console.error('v1.2 web check error:', err.message);
   results.push({ name: 'v1.2 web run', ok: false });
   await browser?.close?.().catch(() => {});
 } finally {
+  for (const res of hangResponses) res.destroy();
+  site.closeAllConnections?.();
   site.close();
   await new Promise((r) => setTimeout(r, 400));
   await fs.rm(profile, { recursive: true, force: true }).catch(() => {});
