@@ -1,0 +1,39 @@
+name: Windows release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Build Windows installers
+        run: npx electron-builder --win nsis portable --publish never
+      - name: Create checksums
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem release -File | Where-Object { $_.Name -match '^FocusDeck-(Setup|Portable)-.*\.(exe|blockmap)$' }
+          if ($files.Count -lt 2) { throw 'Windows installers missing' }
+          $files | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() )  $($_.Name)" } | Set-Content release/SHA256SUMS-windows.txt
+      - name: Upload installers
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          $files = Get-ChildItem release -File | Where-Object { $_.Name -match '^FocusDeck-(Setup|Portable)-.*\.(exe|blockmap)$' -or $_.Name -eq 'SHA256SUMS-windows.txt' }
+          gh release upload $env:TAG @($files.FullName) --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
